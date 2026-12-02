@@ -149,7 +149,25 @@ function toData(rows: Agg[] | null, fallback = '—'): Datum[] {
     .sort((a, b) => b.value - a.value)
 }
 
-export function LeadershipDashboard({ filters, exportRef }: { filters: DashboardFilters; exportRef?: ExportRef }) {
+/** Every chart and table on the Leadership dashboard, for Customise. */
+export const LEADERSHIP_WIDGETS = [
+  { key: 'kpis', label: 'Headline numbers' },
+  { key: 'stage', label: 'Open pipeline by stage' },
+  { key: 'category', label: 'Open pipeline by capital category' },
+  { key: 'program', label: 'Open pipeline by program' },
+  { key: 'geography', label: 'Open pipeline by geography' },
+  { key: 'fy', label: 'Pipeline by fiscal year' },
+  { key: 'winrate', label: 'Win rate by capital category' },
+  { key: 'largest', label: 'Largest open deals' },
+]
+
+export function LeadershipDashboard({
+  filters, exportRef, shown = () => true,
+}: {
+  filters: DashboardFilters
+  exportRef?: ExportRef
+  shown?: (key: string) => boolean
+}) {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [measure, setMeasure] = useState<StageMeasure>('value')
@@ -342,7 +360,7 @@ export function LeadershipDashboard({ filters, exportRef }: { filters: Dashboard
 
   return (
     <div className="stack">
-      <div className="kpirow kpirow--compact">
+      {shown('kpis') ? <div className="kpirow kpirow--compact">
         <Kpi
           compact
           label="Open pipeline"
@@ -371,10 +389,10 @@ export function LeadershipDashboard({ filters, exportRef }: { filters: Dashboard
           note={data ? `${data.wonCount} won of ${decided} decided` : undefined}
           loading={!data}
         />
-      </div>
+      </div> : null}
 
       <div className="chartgrid">
-        <ChartCard
+        {shown('stage') ? <ChartCard
           title="Open pipeline by stage"
           data={byStage}
           emptyBody="No open deals match these filters."
@@ -393,43 +411,43 @@ export function LeadershipDashboard({ filters, exportRef }: { filters: Dashboard
             money={measure !== 'count'}
             valueLabel={measure === 'count' ? 'deals' : measure === 'weighted' ? 'weighted' : 'open'}
           />
-        </ChartCard>
+        </ChartCard> : null}
 
-        <ChartCard
+        {shown('category') ? <ChartCard
           title="Open pipeline by capital category"
           data={data?.byCategory ?? null}
           emptyBody="No open deals match these filters."
           fill
         >
           <Donut data={data?.byCategory ?? []} centerLabel="Open" />
-        </ChartCard>
+        </ChartCard> : null}
 
-        <ChartCard
+        {shown('program') ? <ChartCard
           title="Open pipeline by program"
           subtitle={programCoverage}
           data={data?.byProgram ?? null}
           emptyBody="No open deals have a program attached. Programs are set on a deal's Programs tab."
         >
           <HBar data={data?.byProgram ?? []} valueLabel="open" />
-        </ChartCard>
+        </ChartCard> : null}
 
-        <ChartCard
+        {shown('geography') ? <ChartCard
           title="Open pipeline by geography"
           data={data?.byGeography ?? null}
           emptyBody="No open deals match these filters."
         >
           <HBar data={data?.byGeography ?? []} valueLabel="open" />
-        </ChartCard>
+        </ChartCard> : null}
 
-        <ChartCard
+        {shown('fy') ? <ChartCard
           title="Pipeline by fiscal year"
           data={data?.byFy ?? null}
           emptyBody="No deals match these filters."
         >
           <GroupedVBar data={data?.byFy ?? []} series={FY_SERIES} />
-        </ChartCard>
+        </ChartCard> : null}
 
-        <section className="card stack">
+        {shown('winrate') ? <section className="card stack">
           <div>
             <div className="tn-micro">Win rate by capital category</div>
           </div>
@@ -463,10 +481,10 @@ export function LeadershipDashboard({ filters, exportRef }: { filters: Dashboard
               </table>
             </div>
           )}
-        </section>
+        </section> : null}
       </div>
 
-      <section className="card stack">
+      {shown('largest') ? <section className="card stack">
         <div className="tn-micro">Largest open deals</div>
         {!data ? (
           <TableSkeleton rows={5} cols={5} />
@@ -506,7 +524,7 @@ export function LeadershipDashboard({ filters, exportRef }: { filters: Dashboard
             </table>
           </div>
         )}
-      </section>
+      </section> : null}
     </div>
   )
 }

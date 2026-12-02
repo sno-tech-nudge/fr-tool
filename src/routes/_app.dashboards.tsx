@@ -2,8 +2,10 @@ import { useRef } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button, Select, useToast } from '../components/ui'
 import { ExportMenu } from '../components/ExportMenu'
-import { LeadershipDashboard } from '../components/dashboards/LeadershipDashboard'
-import { MoneyDashboard } from '../components/dashboards/MoneyDashboard'
+import { LEADERSHIP_WIDGETS, LeadershipDashboard } from '../components/dashboards/LeadershipDashboard'
+import { MONEY_WIDGETS, MoneyDashboard } from '../components/dashboards/MoneyDashboard'
+import { CustomiseMenu } from '../components/reports/CustomiseMenu'
+import { useDashboardPrefs } from '../hooks/useDashboardPrefs'
 import { CAPITAL_CATEGORIES, GRANT_STATUSES, labelOf } from '../lib/enums'
 import { QUARTER_OPTIONS, fiscalYearOptions, joinFyList, parseFyList, shortFyLabel } from '../lib/fy'
 import { useAccess } from '../lib/accessContext'
@@ -47,7 +49,7 @@ type LooseNavigate = (opts: {
  * Pills where several can be on at once. "All" clears the lot; picking a
  * year again takes it back off.
  */
-function MultiPillGroup({
+export function MultiPillGroup({
   label, options, value, onChange, allLabel = 'All',
 }: {
   label: string
@@ -85,7 +87,7 @@ function MultiPillGroup({
 }
 
 /** One row of small pill toggles under a caption label. */
-function PillGroup({
+export function PillGroup({
   label, options, value, onChange, allLabel = 'All',
 }: {
   label: string
@@ -124,6 +126,8 @@ function DashboardsPage() {
   const exportRef: ExportRef = useRef<(() => SheetSpec[] | null) | null>(null)
   const { filters, setFilter } = useUrlFilters(DEFAULTS)
   const navigate = useNavigate() as unknown as LooseNavigate
+  const leadershipPrefs = useDashboardPrefs('leadership')
+  const moneyPrefs = useDashboardPrefs('money')
 
   const isMoney = filters.view === 'money'
   const active: DashboardFilters = {
@@ -259,7 +263,15 @@ function DashboardsPage() {
           <Button variant="ghost" size="sm" onClick={resetMoneyFilters}>Reset</Button>
         ) : null}
 
-        <ExportMenu onPdf={exportPdf} onExcel={exportExcel} />
+        <div className="row" style={{ gap: 'var(--space-2)', marginLeft: 'auto', alignSelf: 'flex-end' }}>
+          <CustomiseMenu
+            widgets={isMoney ? MONEY_WIDGETS : LEADERSHIP_WIDGETS}
+            hidden={(isMoney ? moneyPrefs : leadershipPrefs).prefs.hidden}
+            onChange={(isMoney ? moneyPrefs : leadershipPrefs).setHidden}
+            onReset={(isMoney ? moneyPrefs : leadershipPrefs).reset}
+          />
+          <ExportMenu onPdf={exportPdf} onExcel={exportExcel} />
+        </div>
       </div>
 
       <nav className="tabs" aria-label="Dashboards">
@@ -277,8 +289,8 @@ function DashboardsPage() {
 
       <div data-export-content>
         {isMoney
-          ? <MoneyDashboard filters={active} exportRef={exportRef} />
-          : <LeadershipDashboard filters={active} exportRef={exportRef} />}
+          ? <MoneyDashboard filters={active} exportRef={exportRef} shown={moneyPrefs.shown} />
+          : <LeadershipDashboard filters={active} exportRef={exportRef} shown={leadershipPrefs.shown} />}
       </div>
     </div>
   )

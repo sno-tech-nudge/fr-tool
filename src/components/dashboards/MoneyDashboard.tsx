@@ -221,7 +221,24 @@ function breakable(name: string) {
   ))
 }
 
-export function MoneyDashboard({ filters, exportRef }: { filters: DashboardFilters; exportRef?: ExportRef }) {
+/** Every chart and table on the Grants and money dashboard, for Customise. */
+export const MONEY_WIDGETS = [
+  { key: 'kpis', label: 'Headline numbers' },
+  { key: 'cashin', label: 'Cash in, next 12 months' },
+  { key: 'committed', label: 'Committed vs received' },
+  { key: 'collection', label: 'Collection by grant' },
+  { key: 'fcra_fy', label: 'FCRA receipts by fiscal year' },
+  { key: 'fcra_bank', label: 'FCRA receipts by bank' },
+  { key: 'overdue', label: 'Overdue instalments' },
+]
+
+export function MoneyDashboard({
+  filters, exportRef, shown = () => true,
+}: {
+  filters: DashboardFilters
+  exportRef?: ExportRef
+  shown?: (key: string) => boolean
+}) {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [aging, setAging] = useState<Aging>('all')
@@ -452,7 +469,7 @@ export function MoneyDashboard({ filters, exportRef }: { filters: DashboardFilte
 
   return (
     <div className="stack">
-      <div className="kpirow kpirow--compact kpirow--six">
+      {shown('kpis') ? <div className="kpirow kpirow--compact kpirow--six">
         <Kpi
           compact
           label="Committed"
@@ -484,7 +501,7 @@ export function MoneyDashboard({ filters, exportRef }: { filters: DashboardFilte
           note={data ? `${data.dueSoon.count} instalments` : undefined}
           loading={!data}
         />
-      </div>
+      </div> : null}
 
       {data && (data.mismatches > 0 || data.unconfirmed > 0) ? (
         <div className="qualitystrip">
@@ -504,7 +521,7 @@ export function MoneyDashboard({ filters, exportRef }: { filters: DashboardFilte
         </div>
       ) : null}
 
-      <ChartCard
+      {shown('cashin') ? <ChartCard
         title="Cash in, next 12 months"
         // Empty months are kept so gaps in the calendar stay visible — but if
         // every month is empty there is no calendar, just a bare axis.
@@ -513,9 +530,9 @@ export function MoneyDashboard({ filters, exportRef }: { filters: DashboardFilte
         height={240}
       >
         <VBar data={data?.cashIn ?? []} valueLabel="due" />
-      </ChartCard>
+      </ChartCard> : null}
 
-      <ChartCard
+      {shown('committed') ? <ChartCard
         title="Committed vs received"
         data={committedVsReceived}
         emptyBody="No grants match these filters."
@@ -531,9 +548,9 @@ export function MoneyDashboard({ filters, exportRef }: { filters: DashboardFilte
         }
       >
         <GroupedHBar data={committedVsReceived ?? []} />
-      </ChartCard>
+      </ChartCard> : null}
 
-      <section className="card stack">
+      {shown('collection') ? <section className="card stack">
         <div>
           <div className="tn-micro">Collection by grant</div>
           <p className="chartsub tn-num">
@@ -603,18 +620,18 @@ export function MoneyDashboard({ filters, exportRef }: { filters: DashboardFilte
             </table>
           </div>
         )}
-      </section>
+      </section> : null}
 
-      <div className="chartgrid">
-        <ChartCard
+      {shown('fcra_fy') || shown('fcra_bank') ? <div className="chartgrid">
+        {shown('fcra_fy') ? <ChartCard
           title="FCRA receipts by fiscal year"
           data={data?.fcraByFy ?? null}
           emptyBody="No foreign contribution has been received yet."
         >
           <VBar data={data?.fcraByFy ?? []} valueLabel="received" />
-        </ChartCard>
+        </ChartCard> : null}
 
-        <ChartCard
+        {shown('fcra_bank') ? <ChartCard
           title="FCRA receipts by bank"
           data={data?.banks ?? null}
           emptyBody="Money received will be split by receiving entity here."
@@ -625,10 +642,10 @@ export function MoneyDashboard({ filters, exportRef }: { filters: DashboardFilte
           ) : undefined}
         >
           <HBar data={data?.banks ?? []} valueLabel="received" />
-        </ChartCard>
-      </div>
+        </ChartCard> : null}
+      </div> : null}
 
-      <section className="card stack">
+      {shown('overdue') ? <section className="card stack">
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
           <div className="tn-micro">Overdue instalments</div>
           <Select value={aging} onChange={(e) => setAging(e.currentTarget.value as Aging)}>
@@ -686,7 +703,7 @@ export function MoneyDashboard({ filters, exportRef }: { filters: DashboardFilte
             </div>
           </>
         )}
-      </section>
+      </section> : null}
     </div>
   )
 }
