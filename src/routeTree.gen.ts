@@ -15,9 +15,11 @@ import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
 import { Route as AppContactsRouteImport } from './routes/_app.contacts'
 import { Route as AppDashboardsRouteImport } from './routes/_app.dashboards'
+import { Route as AppExplorerRouteImport } from './routes/_app.explorer'
 import { Route as AppGrantsRouteImport } from './routes/_app.grants'
 import { Route as AppOpportunitiesRouteImport } from './routes/_app.opportunities'
 import { Route as AppOrganisationsRouteImport } from './routes/_app.organisations'
+import { Route as AppReportsRouteImport } from './routes/_app.reports'
 import { Route as AppAdminIndexRouteImport } from './routes/_app.admin.index'
 import { Route as AppAdminSlugRouteImport } from './routes/_app.admin.$slug'
 import { Route as AppAdminFeedbackRouteImport } from './routes/_app.admin.feedback'
@@ -32,6 +34,8 @@ import { Route as AppOpportunitiesIndexRouteImport } from './routes/_app.opportu
 import { Route as AppOpportunitiesIdRouteImport } from './routes/_app.opportunities.$id'
 import { Route as AppOrganisationsIndexRouteImport } from './routes/_app.organisations.index'
 import { Route as AppOrganisationsIdRouteImport } from './routes/_app.organisations.$id'
+import { Route as AppReportsIndexRouteImport } from './routes/_app.reports.index'
+import { Route as AppReportsIdRouteImport } from './routes/_app.reports.$id'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -62,6 +66,11 @@ const AppDashboardsRoute = AppDashboardsRouteImport.update({
   path: '/dashboards',
   getParentRoute: () => AppRoute,
 } as any)
+const AppExplorerRoute = AppExplorerRouteImport.update({
+  id: '/explorer',
+  path: '/explorer',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppGrantsRoute = AppGrantsRouteImport.update({
   id: '/grants',
   path: '/grants',
@@ -75,6 +84,11 @@ const AppOpportunitiesRoute = AppOpportunitiesRouteImport.update({
 const AppOrganisationsRoute = AppOrganisationsRouteImport.update({
   id: '/organisations',
   path: '/organisations',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppReportsRoute = AppReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAdminIndexRoute = AppAdminIndexRouteImport.update({
@@ -147,6 +161,16 @@ const AppOrganisationsIdRoute = AppOrganisationsIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => AppOrganisationsRoute,
 } as any)
+const AppReportsIndexRoute = AppReportsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppReportsRoute,
+} as any)
+const AppReportsIdRoute = AppReportsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AppReportsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -154,9 +178,11 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AppAdminRouteWithChildren
   '/contacts': typeof AppContactsRoute
   '/dashboards': typeof AppDashboardsRoute
+  '/explorer': typeof AppExplorerRoute
   '/grants': typeof AppGrantsRouteWithChildren
   '/opportunities': typeof AppOpportunitiesRouteWithChildren
   '/organisations': typeof AppOrganisationsRouteWithChildren
+  '/reports': typeof AppReportsRouteWithChildren
   '/admin/$slug': typeof AppAdminSlugRoute
   '/admin/feedback': typeof AppAdminFeedbackRoute
   '/admin/health': typeof AppAdminHealthRoute
@@ -167,15 +193,18 @@ export interface FileRoutesByFullPath {
   '/grants/$id': typeof AppGrantsIdRoute
   '/opportunities/$id': typeof AppOpportunitiesIdRoute
   '/organisations/$id': typeof AppOrganisationsIdRoute
+  '/reports/$id': typeof AppReportsIdRoute
   '/admin/': typeof AppAdminIndexRoute
   '/grants/': typeof AppGrantsIndexRoute
   '/opportunities/': typeof AppOpportunitiesIndexRoute
   '/organisations/': typeof AppOrganisationsIndexRoute
+  '/reports/': typeof AppReportsIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/contacts': typeof AppContactsRoute
   '/dashboards': typeof AppDashboardsRoute
+  '/explorer': typeof AppExplorerRoute
   '/': typeof AppIndexRoute
   '/admin/$slug': typeof AppAdminSlugRoute
   '/admin/feedback': typeof AppAdminFeedbackRoute
@@ -187,10 +216,12 @@ export interface FileRoutesByTo {
   '/grants/$id': typeof AppGrantsIdRoute
   '/opportunities/$id': typeof AppOpportunitiesIdRoute
   '/organisations/$id': typeof AppOrganisationsIdRoute
+  '/reports/$id': typeof AppReportsIdRoute
   '/admin': typeof AppAdminIndexRoute
   '/grants': typeof AppGrantsIndexRoute
   '/opportunities': typeof AppOpportunitiesIndexRoute
   '/organisations': typeof AppOrganisationsIndexRoute
+  '/reports': typeof AppReportsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -199,9 +230,11 @@ export interface FileRoutesById {
   '/_app/admin': typeof AppAdminRouteWithChildren
   '/_app/contacts': typeof AppContactsRoute
   '/_app/dashboards': typeof AppDashboardsRoute
+  '/_app/explorer': typeof AppExplorerRoute
   '/_app/grants': typeof AppGrantsRouteWithChildren
   '/_app/opportunities': typeof AppOpportunitiesRouteWithChildren
   '/_app/organisations': typeof AppOrganisationsRouteWithChildren
+  '/_app/reports': typeof AppReportsRouteWithChildren
   '/_app/': typeof AppIndexRoute
   '/_app/admin/$slug': typeof AppAdminSlugRoute
   '/_app/admin/feedback': typeof AppAdminFeedbackRoute
@@ -213,10 +246,12 @@ export interface FileRoutesById {
   '/_app/grants/$id': typeof AppGrantsIdRoute
   '/_app/opportunities/$id': typeof AppOpportunitiesIdRoute
   '/_app/organisations/$id': typeof AppOrganisationsIdRoute
+  '/_app/reports/$id': typeof AppReportsIdRoute
   '/_app/admin/': typeof AppAdminIndexRoute
   '/_app/grants/': typeof AppGrantsIndexRoute
   '/_app/opportunities/': typeof AppOpportunitiesIndexRoute
   '/_app/organisations/': typeof AppOrganisationsIndexRoute
+  '/_app/reports/': typeof AppReportsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -226,9 +261,11 @@ export interface FileRouteTypes {
     | '/admin'
     | '/contacts'
     | '/dashboards'
+    | '/explorer'
     | '/grants'
     | '/opportunities'
     | '/organisations'
+    | '/reports'
     | '/admin/$slug'
     | '/admin/feedback'
     | '/admin/health'
@@ -239,15 +276,18 @@ export interface FileRouteTypes {
     | '/grants/$id'
     | '/opportunities/$id'
     | '/organisations/$id'
+    | '/reports/$id'
     | '/admin/'
     | '/grants/'
     | '/opportunities/'
     | '/organisations/'
+    | '/reports/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
     | '/contacts'
     | '/dashboards'
+    | '/explorer'
     | '/'
     | '/admin/$slug'
     | '/admin/feedback'
@@ -259,10 +299,12 @@ export interface FileRouteTypes {
     | '/grants/$id'
     | '/opportunities/$id'
     | '/organisations/$id'
+    | '/reports/$id'
     | '/admin'
     | '/grants'
     | '/opportunities'
     | '/organisations'
+    | '/reports'
   id:
     | '__root__'
     | '/_app'
@@ -270,9 +312,11 @@ export interface FileRouteTypes {
     | '/_app/admin'
     | '/_app/contacts'
     | '/_app/dashboards'
+    | '/_app/explorer'
     | '/_app/grants'
     | '/_app/opportunities'
     | '/_app/organisations'
+    | '/_app/reports'
     | '/_app/'
     | '/_app/admin/$slug'
     | '/_app/admin/feedback'
@@ -284,10 +328,12 @@ export interface FileRouteTypes {
     | '/_app/grants/$id'
     | '/_app/opportunities/$id'
     | '/_app/organisations/$id'
+    | '/_app/reports/$id'
     | '/_app/admin/'
     | '/_app/grants/'
     | '/_app/opportunities/'
     | '/_app/organisations/'
+    | '/_app/reports/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -339,6 +385,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDashboardsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/explorer': {
+      id: '/_app/explorer'
+      path: '/explorer'
+      fullPath: '/explorer'
+      preLoaderRoute: typeof AppExplorerRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/grants': {
       id: '/_app/grants'
       path: '/grants'
@@ -358,6 +411,13 @@ declare module '@tanstack/react-router' {
       path: '/organisations'
       fullPath: '/organisations'
       preLoaderRoute: typeof AppOrganisationsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/reports': {
+      id: '/_app/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof AppReportsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/admin/': {
@@ -458,6 +518,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrganisationsIdRouteImport
       parentRoute: typeof AppOrganisationsRoute
     }
+    '/_app/reports/': {
+      id: '/_app/reports/'
+      path: '/'
+      fullPath: '/reports/'
+      preLoaderRoute: typeof AppReportsIndexRouteImport
+      parentRoute: typeof AppReportsRoute
+    }
+    '/_app/reports/$id': {
+      id: '/_app/reports/$id'
+      path: '/$id'
+      fullPath: '/reports/$id'
+      preLoaderRoute: typeof AppReportsIdRouteImport
+      parentRoute: typeof AppReportsRoute
+    }
   }
 }
 
@@ -527,13 +601,29 @@ const AppOrganisationsRouteChildren: AppOrganisationsRouteChildren = {
 const AppOrganisationsRouteWithChildren =
   AppOrganisationsRoute._addFileChildren(AppOrganisationsRouteChildren)
 
+interface AppReportsRouteChildren {
+  AppReportsIdRoute: typeof AppReportsIdRoute
+  AppReportsIndexRoute: typeof AppReportsIndexRoute
+}
+
+const AppReportsRouteChildren: AppReportsRouteChildren = {
+  AppReportsIdRoute: AppReportsIdRoute,
+  AppReportsIndexRoute: AppReportsIndexRoute,
+}
+
+const AppReportsRouteWithChildren = AppReportsRoute._addFileChildren(
+  AppReportsRouteChildren,
+)
+
 interface AppRouteChildren {
   AppAdminRoute: typeof AppAdminRouteWithChildren
   AppContactsRoute: typeof AppContactsRoute
   AppDashboardsRoute: typeof AppDashboardsRoute
+  AppExplorerRoute: typeof AppExplorerRoute
   AppGrantsRoute: typeof AppGrantsRouteWithChildren
   AppOpportunitiesRoute: typeof AppOpportunitiesRouteWithChildren
   AppOrganisationsRoute: typeof AppOrganisationsRouteWithChildren
+  AppReportsRoute: typeof AppReportsRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
 }
 
@@ -541,9 +631,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppAdminRoute: AppAdminRouteWithChildren,
   AppContactsRoute: AppContactsRoute,
   AppDashboardsRoute: AppDashboardsRoute,
+  AppExplorerRoute: AppExplorerRoute,
   AppGrantsRoute: AppGrantsRouteWithChildren,
   AppOpportunitiesRoute: AppOpportunitiesRouteWithChildren,
   AppOrganisationsRoute: AppOrganisationsRouteWithChildren,
+  AppReportsRoute: AppReportsRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
 }
 

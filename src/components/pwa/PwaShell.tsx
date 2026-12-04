@@ -39,7 +39,7 @@ export function PwaShell({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener('keydown', onKey)
   }, [moreOpen])
 
-  const items = NAV.filter((i) => !i.managerOnly || access.isManager)
+  const items = NAV.filter((i) => (!i.managerOnly || access.isManager) && (!i.superAdminOnly || access.erpRole === 'super_admin'))
   const tabs = items.filter((i) => i.tab)
   const more = items.filter((i) => !i.tab)
   const current = items.find((i) => isNavActive(i, pathname))

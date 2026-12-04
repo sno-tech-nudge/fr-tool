@@ -1935,3 +1935,65 @@ input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; marg
   align-self: flex-start; margin-top: var(--space-1); padding: 0; border: 0; background: none; cursor: pointer;
   font-family: var(--font-sans); font-size: var(--text-sm); color: var(--text-muted); text-decoration: underline;
 }
+
+/* ---------- reports list + report builder ---------- */
+.reportrow { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; color: var(--text-muted); }
+.reportrow + .reportrow { border-top: var(--border-width) solid var(--border); }
+.reportrow__name { margin-right: auto; font-weight: 500; }
+
+.rb__bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-4); }
+.rb__bar .backlink { margin: 0 var(--space-2) 0 0; }
+.rb__name {
+  flex: 1 1 220px; min-width: 0; padding: 4px 6px; border: var(--border-width) solid transparent; border-radius: var(--radius-sm);
+  background: none; font-family: var(--font-sans); font-size: 1.1rem; font-weight: 500; color: var(--text);
+}
+.rb__name:hover, .rb__name:focus { border-color: var(--border); outline: none; background: var(--surface-card); }
+.rb__bar .field { margin: 0; }
+.rb__body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+@media (max-width: 900px) { .rb__body { grid-template-columns: minmax(0, 1fr); } }
+.rb__panel {
+  position: sticky; top: var(--space-4); padding: var(--space-4); border-radius: var(--radius-md);
+  background: var(--surface-card); border: var(--border-width) solid var(--border);
+  max-height: calc(100vh - 120px); overflow: auto;
+}
+.rb__paneltitle { font-weight: 500; color: var(--text); }
+.rb__pick {
+  padding: 6px var(--space-2); border: var(--border-width) solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-paper); text-align: left; cursor: pointer;
+  font-family: var(--font-sans); font-size: var(--text-sm); color: var(--text);
+}
+.rb__pick:hover { border-color: var(--brown-400); }
+.rb__canvas { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+
+/* A slide: 16:9, brand bar on top, its blocks in an automatic grid. */
+.rbslide {
+  position: relative; aspect-ratio: 16 / 9; overflow: hidden; cursor: pointer;
+  background: #fff; border: var(--border-width) solid var(--border); border-top: 8px solid var(--brown-700);
+  border-radius: 0; padding: var(--space-4);
+}
+.rbslide[data-current='true'] { box-shadow: 0 0 0 1px var(--brown-400); }
+.rbslide__grid { display: grid; gap: var(--space-3); height: 100%; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); }
+.rbslide[data-count='2'] .rbslide__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rbslide[data-count='3'] .rbslide__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rbslide[data-count='4'] .rbslide__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rbslide__empty { display: flex; align-items: center; color: var(--text-muted); font-size: var(--text-sm); }
+.rbslide__num { position: absolute; right: var(--space-2); bottom: 4px; font-size: 11px; color: var(--text-muted); }
+/* Graphs shrink to fit as a slide fills up. */
+.rbslide[data-count='2'] .rbgraph { zoom: 0.72; }
+.rbslide[data-count='3'] .rbgraph { zoom: 0.6; }
+.rbslide[data-count='4'] .rbgraph { zoom: 0.52; }
+
+.rbblock { position: relative; min-height: 0; overflow: hidden; border-radius: var(--radius-sm); cursor: pointer; }
+.rbblock[data-selected='true'] { outline: 2px solid var(--brown-700); outline-offset: 2px; }
+/* A graph in a report is a picture of the dashboard card: no card frame, no links. */
+.rbgraph > * { pointer-events: none; }
+.rbgraph .card { border: 0; box-shadow: none; padding: 0; background: transparent; }
+.rbtext__title { font-size: 1.15rem; font-weight: 500; color: var(--brown-700); margin-bottom: var(--space-2); }
+.rbtext__body { white-space: pre-wrap; font-size: var(--text-sm); color: var(--text); line-height: 1.6; }
+
+/* Document format: one flowing page. */
+.rbdoc {
+  display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-6);
+  background: #fff; border: var(--border-width) solid var(--border);
+}
+.rbdoc .rbblock { overflow: visible; }

@@ -1,6 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import {
-  Building2, Contact, Home, KanbanSquare, LineChart, LogOut, PanelLeft, PanelLeftClose,
+  Building2, Contact, FileChartColumn, Home, KanbanSquare, LineChart, LogOut, PanelLeft, PanelLeftClose,
   Settings, Sparkles, Wallet,
 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
@@ -14,6 +14,7 @@ type NavItem = {
   /** Which build phase delivers it — items without a `to` are not built yet. */
   phase?: number
   managerOnly?: boolean
+  superAdminOnly?: boolean
 }
 
 const PRIMARY: NavItem[] = [
@@ -23,7 +24,8 @@ const PRIMARY: NavItem[] = [
   { to: '/opportunities', label: 'Deals', icon: <KanbanSquare size={16} /> },
   { to: '/grants', label: 'Grants', icon: <Wallet size={16} /> },
   { to: '/dashboards', label: 'Dashboards', icon: <LineChart size={16} /> },
-  { label: 'Explorer', icon: <Sparkles size={16} />, phase: 6 },
+  { to: '/reports', label: 'Reports', icon: <FileChartColumn size={16} />, superAdminOnly: true },
+  { to: '/explorer', label: 'Explorer', icon: <Sparkles size={16} />, superAdminOnly: true },
 ]
 
 /**
@@ -68,7 +70,7 @@ export function Sidebar({
       </div>
 
       <nav className="sidebar__nav" aria-label="Main">
-        {PRIMARY.map((item) =>
+        {PRIMARY.filter((item) => !item.superAdminOnly || access.erpRole === 'super_admin').map((item) =>
           item.to ? (
             <Link
               key={item.label}
