@@ -130,7 +130,7 @@ export function OrganisationForm({
     const ownerName = draft.relationship_owner_name.trim()
     if (!ownerName) { toast.error('Add an owner.'); return }
     const ownerId = employees.find((e) => e.name.toLowerCase() === ownerName.toLowerCase())?.id
-      ?? access.employeeId
+      ?? null
     setBusy(true)
 
     const payload = {

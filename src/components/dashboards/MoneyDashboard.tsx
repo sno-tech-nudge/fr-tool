@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { AlertTriangle } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -7,7 +7,8 @@ import { ChartCard, GroupedHBar, HBar, Kpi, VBar, type Datum, type PairDatum } f
 import type { DashboardFilters } from '../../routes/_app.dashboards'
 import { CAPITAL_CATEGORIES, labelOf } from '../../lib/enums'
 import { formatDate, formatMoney, formatPct } from '../../lib/format'
-import { fiscalQuarter, parseFyList, shortFyLabel } from '../../lib/fy'
+import { currentFiscalYear, fiscalQuarter, parseFyList, shortFyLabel } from '../../lib/fy'
+import { MovementTable } from './MovementTable'
 import { computeHealth } from '../../lib/grants'
 import { isoToDate, type ExportRef, type SheetSpec } from '../../lib/export/workbook'
 
@@ -40,6 +41,9 @@ type OverdueRow = {
   days_from_due: number | null
 }
 
+/** One quarter of the collections overview: what fell due, what came in. */
+type QuarterRow = { q: string; total: number; received: number; pending: number }
+
 type BankRow = { label: string | null; is_fcra: boolean; value: number | null }
 type SumCount = { value: number | null; count: number }
 
@@ -54,6 +58,10 @@ type Data = {
   cashIn: Datum[]
   overdue: OverdueRow[]
   overdueTotal: number
+  /** Products on each delayed instalment's grant, by grant id. */
+  products: Map<string, string>
+  quarters: QuarterRow[]
+  quartersFy: string
   overdueAll: { value: number; count: number }
   dueSoon: { value: number; count: number }
   banks: Datum[]
@@ -101,7 +109,7 @@ function monthWindow(): { from: string; to: string; keys: string[] } {
 /** Every number on the page, as sheets — what the Excel export writes. */
 function moneySheets(
   d: Data,
-  ctx: { pairs: PairDatum[]; groupLabel: string; collection: GrantRow[]; agingLabel: string },
+  ctx: { pairs: PairDatum[]; groupLabel: string; collection: GrantRow[]; agingLabel: string; movement: SheetSpec[] },
 ): SheetSpec[] {
   const win = monthWindow()
   const monthName = (key: string) => {
@@ -129,6 +137,18 @@ function moneySheets(
         ['Value awaiting confirmation (INR)', { value: d.unconfirmedValue, kind: 'inr' }],
         ['Receipts on the wrong side of the FCRA line', { value: d.mismatches, kind: 'int' }],
       ],
+    },
+    {
+      name: `Collections ${shortFyLabel(d.quartersFy)}`,
+      columns: [
+        { header: 'Quarter', width: 12 },
+        { header: 'Total due (INR)', kind: 'inr', width: 20 },
+        { header: 'Share of year', kind: 'pct', width: 14 },
+        { header: 'Received (INR)', kind: 'inr', width: 20 },
+        { header: 'Collected', kind: 'pct', width: 12 },
+        { header: 'Pending (INR)', kind: 'inr', width: 20 },
+      ],
+      rows: quarterTable(d.quarters).map((r) => [r.q, r.total, r.share, r.received, r.collected, r.pending]),
     },
     {
       name: 'Cash in, 12 months',
@@ -184,20 +204,38 @@ function moneySheets(
       rows: d.banks.map((r) => [r.label, r.value]),
     },
     {
-      name: ctx.agingLabel ? `Overdue (${ctx.agingLabel})` : 'Overdue',
+      name: ctx.agingLabel ? `Delayed (${ctx.agingLabel})` : 'Delayed payments',
       columns: [
         { header: 'Donor', width: 32 },
+        { header: 'Product', width: 22 },
         { header: 'Instalment', kind: 'int', width: 12 },
-        { header: 'Due', kind: 'date', width: 14 },
-        { header: 'Outstanding (INR)', kind: 'inr', width: 20 },
+        { header: 'Expected', kind: 'date', width: 14 },
+        { header: 'Amount pending (INR)', kind: 'inr', width: 20 },
         { header: 'Days late', kind: 'int', width: 12 },
       ],
       rows: d.overdue.map((t) => [
-        t.org_name, t.sequence_no, isoToDate(t.effective_due_date),
+        t.org_name, d.products.get(t.grant_id) ?? '', t.sequence_no, isoToDate(t.effective_due_date),
         Number(t.amount_inr_expected ?? 0) - Number(t.received_inr ?? 0), t.days_from_due,
       ]),
     },
+    ...ctx.movement,
   ]
+}
+
+const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4']
+
+/** The deck's collections overview: each quarter plus the year's total. */
+function quarterTable(rows: QuarterRow[]) {
+  const by = new Map(rows.map((r) => [r.q, r]))
+  const list = QUARTERS.map((q) => by.get(q) ?? { q, total: 0, received: 0, pending: 0 })
+  const year = list.reduce((a, r) => ({ q: 'Total', total: a.total + r.total, received: a.received + r.received, pending: a.pending + r.pending }),
+    { q: 'Total', total: 0, received: 0, pending: 0 })
+  const pctOf = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10 : 0)
+  return [...list, year].map((r) => ({
+    ...r,
+    share: pctOf(r.total, year.total),
+    collected: pctOf(r.received, r.total),
+  }))
 }
 
 function groupKey(g: GrantRow, by: GroupBy): string {
@@ -224,12 +262,14 @@ function breakable(name: string) {
 /** Every chart and table on the Grants and money dashboard, for Customise. */
 export const MONEY_WIDGETS = [
   { key: 'kpis', label: 'Headline numbers' },
+  { key: 'collections_q', label: 'Collections by quarter' },
+  { key: 'delayed', label: 'Delayed payments' },
+  { key: 'movement', label: 'Pipeline movement' },
   { key: 'cashin', label: 'Cash in, next 12 months' },
   { key: 'committed', label: 'Committed vs received' },
   { key: 'collection', label: 'Collection by grant' },
   { key: 'fcra_fy', label: 'FCRA receipts by fiscal year' },
   { key: 'fcra_bank', label: 'FCRA receipts by bank' },
-  { key: 'overdue', label: 'Overdue instalments' },
 ]
 
 export function MoneyDashboard({
@@ -243,6 +283,7 @@ export function MoneyDashboard({
   const [error, setError] = useState<string | null>(null)
   const [aging, setAging] = useState<Aging>('all')
   const [groupBy, setGroupBy] = useState<GroupBy>('category')
+  const movementSheets = useRef<(() => SheetSpec[]) | null>(null)
 
   const load = useCallback(async () => {
     setData(null)
@@ -299,10 +340,24 @@ export function MoneyDashboard({
       .select('id,grant_id,org_name,sequence_no,effective_due_date,amount_inr_expected,received_inr,days_from_due')
       .match(trancheScope)
       .eq('is_overdue', true)
+    // Delayed payments follow the year and quarter the instalment fell due in.
+    if (fys.length) overdueQ = overdueQ.in('due_fiscal_year', fys)
+    if (quarters.length) overdueQ = overdueQ.in('due_fiscal_quarter', quarters)
+    overdueQ = overdueQ.gt('outstanding_inr', 0)
     if (aging === '0-30') overdueQ = overdueQ.gte('days_from_due', 0).lte('days_from_due', 30)
     else if (aging === '31-90') overdueQ = overdueQ.gte('days_from_due', 31).lte('days_from_due', 90)
     else if (aging === '90+') overdueQ = overdueQ.gte('days_from_due', 91)
     overdueQ = overdueQ.order('effective_due_date').limit(100)
+
+    // Collections overview: one year's instalments by the quarter they fall due,
+    // summed in the database. The year is the first picked, else this year;
+    // the quarter filter does not narrow it.
+    const quartersFy = fys[0] ?? currentFiscalYear()
+    const quartersQ = supabase.from('v_fr_tranche_facts')
+      .select('q:due_fiscal_quarter,total:amount_inr_expected.sum(),received:received_inr.sum(),pending:outstanding_inr.sum()')
+      .match(trancheScope)
+      .eq('due_fiscal_year', quartersFy)
+      .neq('status', 'cancelled')
 
     // Summed in the database — there can be more instalments than one read returns.
     const overdueAllQ = supabase.from('v_fr_tranche_facts')
@@ -344,14 +399,30 @@ export function MoneyDashboard({
       .match(remittanceScope)
       .eq('confirmed_by_finance', false)
 
-    const [grants, extras, cash, overdue, overdueAll, dueSoon, banks, fcraFy, mismatch, unconfirmed] = await Promise.all([
+    const [grants, extras, cash, overdue, overdueAll, dueSoon, banks, fcraFy, mismatch, unconfirmed, quarterSums] = await Promise.all([
       grantsQ, extrasQ, cashQ, overdueQ, overdueAllQ.single(), dueSoonQ.single(), bankQ, fcraFyQ, mismatchQ,
-      unconfirmedQ.single(),
+      unconfirmedQ.single(), quartersQ,
     ])
 
-    const firstError = [grants, extras, cash, overdue, overdueAll, dueSoon, banks, fcraFy, mismatch, unconfirmed]
+    const firstError = [grants, extras, cash, overdue, overdueAll, dueSoon, banks, fcraFy, mismatch, unconfirmed, quarterSums]
       .find((r) => r.error)?.error
     if (firstError) { setError(firstError.message); return }
+
+    // The product column: each delayed instalment's grant allocations.
+    const overdueRows = (overdue.data ?? []) as OverdueRow[]
+    const products = new Map<string, string>()
+    const grantIds = [...new Set(overdueRows.map((t) => t.grant_id))]
+    if (grantIds.length) {
+      const alloc = await supabase.from('fr_grant_allocations').select('grant_id, fr_programs(name)').in('grant_id', grantIds)
+      const byGrant = new Map<string, Set<string>>()
+      for (const a of (alloc.data ?? []) as unknown as Array<{ grant_id: string; fr_programs: { name: string } | null }>) {
+        if (!a.fr_programs?.name) continue
+        const set = byGrant.get(a.grant_id) ?? new Set<string>()
+        set.add(a.fr_programs.name)
+        byGrant.set(a.grant_id, set)
+      }
+      for (const [id, set] of byGrant) products.set(id, [...set].join(', '))
+    }
 
     // The grant view carries the signed date but no quarter, so the quarter is
     // applied here — every grant is already read whole (a few hundred rows).
@@ -392,9 +463,13 @@ export function MoneyDashboard({
         const d = new Date(k)
         return { label: MONTH[d.getMonth()], value: byMonth.get(k) ?? 0 }
       }),
-      overdue: (overdue.data ?? []) as OverdueRow[],
-      overdueTotal: ((overdue.data ?? []) as OverdueRow[])
-        .reduce((s, t) => s + (Number(t.amount_inr_expected ?? 0) - Number(t.received_inr ?? 0)), 0),
+      overdue: overdueRows,
+      overdueTotal: overdueRows.reduce((s, t) => s + (Number(t.amount_inr_expected ?? 0) - Number(t.received_inr ?? 0)), 0),
+      products,
+      quarters: ((quarterSums.data ?? []) as Array<{ q: string | null; total: number | null; received: number | null; pending: number | null }>)
+        .filter((r) => r.q)
+        .map((r) => ({ q: r.q as string, total: Number(r.total ?? 0), received: Number(r.received ?? 0), pending: Number(r.pending ?? 0) })),
+      quartersFy,
       overdueAll: { value: Number(od.value ?? 0), count: Number(od.count ?? 0) },
       dueSoon: { value: Number(ds.value ?? 0), count: Number(ds.count ?? 0) },
       // The entity's FCRA status rides in the label, so the chart needs no
@@ -447,6 +522,7 @@ export function MoneyDashboard({
       groupLabel: GROUP_OPTIONS.find((o) => o.key === groupBy)?.label ?? 'Group',
       collection,
       agingLabel: aging === 'all' ? '' : AGING_OPTIONS.find((o) => o.value === aging)?.label.replace(/ days late/, 'd late') ?? '',
+      movement: movementSheets.current?.() ?? [],
     }) : null)
     return () => { exportRef.current = null }
   }, [exportRef, data, committedVsReceived, groupBy, collection, aging])
@@ -520,6 +596,102 @@ export function MoneyDashboard({
           </span>
         </div>
       ) : null}
+
+      {shown('collections_q') ? <section className="card stack">
+        <div>
+          <div className="tn-micro">Collections by quarter</div>
+          <p className="chartsub tn-num">{data ? data.quartersFy : ''}</p>
+        </div>
+        {!data ? <TableSkeleton rows={5} cols={6} /> : (
+          <div className="tablewrap">
+            <table className="table table--dense">
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  {QUARTERS.map((q) => <th key={q} style={{ textAlign: 'right' }}>{q}</th>)}
+                  <th style={{ textAlign: 'right' }}>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(() => {
+                  const cols = quarterTable(data.quarters)
+                  const line = (label: string, cell: (r: (typeof cols)[number]) => string) => (
+                    <tr key={label}>
+                      <td>{label}</td>
+                      {cols.map((r) => <td key={r.q} className="tn-num" style={{ textAlign: 'right', fontWeight: r.q === 'Total' ? 500 : undefined }}>{cell(r)}</td>)}
+                    </tr>
+                  )
+                  return [
+                    line('Total due', (r) => formatMoney(r.total)),
+                    line('Share of year', (r) => formatPct(r.share)),
+                    line('Received', (r) => formatMoney(r.received)),
+                    line('Collected', (r) => formatPct(r.collected)),
+                    line('Pending', (r) => formatMoney(r.pending)),
+                  ]
+                })()}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section> : null}
+
+      {shown('delayed') ? <section className="card stack">
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="tn-micro">Delayed payments</div>
+          <Select value={aging} onChange={(e) => setAging(e.currentTarget.value as Aging)}>
+            {AGING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
+        </div>
+        {!data ? (
+          <TableSkeleton rows={4} cols={5} />
+        ) : data.overdue.length === 0 ? (
+          <EmptyState
+            title="Nothing delayed"
+            body={aging === 'all' ? 'Every instalment due so far has come in.' : 'No delayed payments fall in this window.'}
+          />
+        ) : (
+          <>
+            <p className="chartsub tn-num">
+              Total pending: {formatMoney(data.overdueTotal)} across {data.overdue.length}
+            </p>
+            <div className="tablewrap" style={{ maxHeight: 480, overflow: 'hidden auto' }}>
+              <table className="table table--dense">
+                <thead>
+                  <tr>
+                    <th>Donor</th>
+                    <th style={{ width: '150px' }}>Product</th>
+                    <th style={{ width: '130px' }}>Expected</th>
+                    <th style={{ width: '130px', textAlign: 'right' }}>Amount</th>
+                    <th style={{ width: '90px' }}>Late by</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.overdue.map((t) => (
+                    <tr key={t.id}>
+                      <td>
+                        <Link to="/grants/$id" params={{ id: t.grant_id }} className="celllink">
+                          {t.org_name ?? 'Grant'}
+                        </Link>
+                        <span className="faint tn-num"> #{t.sequence_no}</span>
+                      </td>
+                      <td className="muted">{data.products.get(t.grant_id) ?? '—'}</td>
+                      <td className="tn-num muted" style={{ whiteSpace: 'nowrap' }}>{formatDate(t.effective_due_date)}</td>
+                      <td className="tn-num" style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                        {formatMoney(Number(t.amount_inr_expected ?? 0) - Number(t.received_inr ?? 0))}
+                      </td>
+                      <td>
+                        <Badge tone={(t.days_from_due ?? 0) > 15 ? 'red' : 'amber'}>{t.days_from_due ?? 0}d</Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section> : null}
+
+      {shown('movement') ? <MovementTable filters={filters} sheetsRef={movementSheets} /> : null}
 
       {shown('cashin') ? <ChartCard
         title="Cash in, next 12 months"
@@ -644,66 +816,6 @@ export function MoneyDashboard({
           <HBar data={data?.banks ?? []} valueLabel="received" />
         </ChartCard> : null}
       </div> : null}
-
-      {shown('overdue') ? <section className="card stack">
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <div className="tn-micro">Overdue instalments</div>
-          <Select value={aging} onChange={(e) => setAging(e.currentTarget.value as Aging)}>
-            {AGING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </Select>
-        </div>
-        {!data ? (
-          <TableSkeleton rows={4} cols={4} />
-        ) : data.overdue.length === 0 ? (
-          <EmptyState
-            title="Nothing here"
-            body={aging === 'all'
-              ? 'Every scheduled instalment is either received or still to come.'
-              : 'No overdue instalments fall in this window.'}
-          />
-        ) : (
-          <>
-            <p className="chartsub tn-num">
-              {formatMoney(data.overdueTotal)} outstanding across {data.overdue.length}
-            </p>
-            <div className="tablewrap" style={{ maxHeight: 480, overflow: 'hidden auto' }}>
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Donor</th>
-                    <th style={{ width: '130px' }}>Due</th>
-                    <th style={{ width: '130px' }}>Amount</th>
-                    <th style={{ width: '110px' }}>Late by</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.overdue.map((t) => (
-                    <tr key={t.id}>
-                      <td>
-                        <Link to="/grants/$id" params={{ id: t.grant_id }} className="celllink">
-                          {t.org_name ?? 'Grant'}
-                        </Link>
-                        <span className="faint tn-num"> #{t.sequence_no}</span>
-                      </td>
-                      <td className="tn-num muted" style={{ whiteSpace: 'nowrap' }}>
-                        {formatDate(t.effective_due_date)}
-                      </td>
-                      <td className="tn-num" style={{ whiteSpace: 'nowrap' }}>
-                        {formatMoney(Number(t.amount_inr_expected ?? 0) - Number(t.received_inr ?? 0))}
-                      </td>
-                      <td>
-                        <Badge tone={(t.days_from_due ?? 0) > 15 ? 'red' : 'amber'}>
-                          {t.days_from_due ?? 0}d
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </section> : null}
     </div>
   )
 }

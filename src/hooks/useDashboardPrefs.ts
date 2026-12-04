@@ -40,7 +40,6 @@ export function useDashboardPrefs(dashboard: string, hiddenByDefault: string[] =
     prefs,
     shown: (key: string) => !prefs.hidden.includes(key),
     setHidden: (hidden: string[]) => save({ ...prefs, hidden }),
-    setOption: (key: string, value: string) => save({ ...prefs, options: { ...prefs.options, [key]: value } }),
     reset: () => save({ hidden: hiddenByDefault, options: {} }),
   }
 }

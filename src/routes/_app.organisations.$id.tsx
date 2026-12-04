@@ -350,6 +350,8 @@ type OrgOpportunity = {
   probability_pct: number | null
   expected_close_date: string | null
   owner_user_id: string
+  /** The owner shown: a person in the tool or a former owner's name. */
+  owner_name: string | null
   fr_pipeline_stages: { label: string; terminal_type: string | null } | null
 }
 
@@ -370,7 +372,7 @@ function OrgOpportunities({ organisationId }: { organisationId: string }) {
     const { data, error: err } = await supabase
       .from('fr_opportunities')
       .select('id, name, capital_category, amount_inr, probability_pct, expected_close_date, '
-        + 'owner_user_id, fr_pipeline_stages(label, terminal_type)')
+        + 'owner_user_id, owner_name, fr_pipeline_stages(label, terminal_type)')
       .eq('organisation_id', organisationId)
       .is('deleted_at', null)
       .order('expected_close_date', { ascending: false })
@@ -448,7 +450,7 @@ function OrgOpportunities({ organisationId }: { organisationId: string }) {
                 <td className="tn-num muted" style={{ whiteSpace: 'nowrap' }}>
                   {formatDate(o.expected_close_date)}
                 </td>
-                <td className="muted">{ownerName(o.owner_user_id)}</td>
+                <td className="muted">{o.owner_name || ownerName(o.owner_user_id)}</td>
               </tr>
             )
           })}
@@ -463,6 +465,8 @@ function OrgOpportunities({ organisationId }: { organisationId: string }) {
 type OrgGrant = {
   id: string
   agreement_number: string | null
+  fr_opportunities: { name: string } | null
+  owner_name: string | null
   total_value_inr: number
   is_fcra: boolean
   start_date: string
@@ -483,7 +487,7 @@ function OrgGrants({ organisationId }: { organisationId: string }) {
     setError(null)
     const { data, error: err } = await supabase
       .from('fr_grants')
-      .select('id, agreement_number, total_value_inr, is_fcra, start_date, end_date, status, '
+      .select('id, agreement_number, fr_opportunities!fr_grants_opportunity_id_fkey(name), owner_name, total_value_inr, is_fcra, start_date, end_date, status, '
         + 'owner_user_id, fr_tranches(fr_remittances(amount_inr, confirmed_by_finance))')
       .is('fr_tranches.fr_remittances.deleted_at', null)
       .eq('organisation_id', organisationId)
@@ -517,7 +521,7 @@ function OrgGrants({ organisationId }: { organisationId: string }) {
       <table className="table">
         <thead>
           <tr>
-            <th>Agreement</th>
+            <th>Deal</th>
             <th style={{ width: '110px' }}>Committed</th>
             <th style={{ width: '160px' }}>Received</th>
             <th style={{ width: '186px' }}>Term</th>
@@ -547,7 +551,7 @@ function OrgGrants({ organisationId }: { organisationId: string }) {
                     className="celllink"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {g.agreement_number ?? 'Grant'}
+                    {g.fr_opportunities?.name ?? g.agreement_number ?? 'Grant'}
                   </Link>
                   {g.is_fcra ? <> <Badge tone="fcra">FCRA</Badge></> : null}
                 </td>
@@ -566,7 +570,7 @@ function OrgGrants({ organisationId }: { organisationId: string }) {
                 <td>
                   <Badge tone={grantStatusTone(g.status)}>{labelOf(GRANT_STATUSES, g.status)}</Badge>
                 </td>
-                <td className="muted">{ownerName(g.owner_user_id)}</td>
+                <td className="muted">{g.owner_name || ownerName(g.owner_user_id)}</td>
               </tr>
             )
           })}

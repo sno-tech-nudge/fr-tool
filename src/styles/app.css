@@ -1869,7 +1869,8 @@ button.celllink:hover { text-decoration: underline; }
 
 /* Contact search on the account plan's people lists */
 .contactsearch { position: relative; }
-.contactsearch__list { position: fixed; max-height: 280px; overflow-y: auto; }
+/* Above drawers and dialogs (scrim is 100), below toasts. */
+.contactsearch__list { position: fixed; max-height: 280px; overflow-y: auto; z-index: 150; }
 .contactsearch__new { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--action); }
 .kv__input[type='month'] { max-width: 180px; }
 
@@ -1921,6 +1922,12 @@ input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; marg
 .remfield .input { max-width: 120px; }
 .acctchart__range { color: var(--text-muted); font-weight: var(--weight-regular); }
 .picker__new { display: flex; align-items: center; gap: var(--space-2); color: var(--action); }
+
+/* ---------- pipeline movement table (Grants & money) ---------- */
+.mvtable__scroll { max-height: 420px; overflow: auto; }
+.mvtable__scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-card); }
+.mvtable__total td { font-weight: 500; background: var(--taupe-300); color: var(--brown-700); }
+.mvtable__group td { font-weight: 500; background: var(--surface-paper); }
 
 /* ---------- dashboard Customise menu ---------- */
 .customise__panel { gap: var(--space-2); padding: var(--space-3); min-width: 240px; }

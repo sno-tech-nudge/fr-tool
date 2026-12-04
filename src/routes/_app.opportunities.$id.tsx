@@ -508,15 +508,20 @@ function HistoryTab({ opportunityId }: { opportunityId: string }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.id}>
-              <td className="tn-num muted">{formatDateTime(r.changed_at)}</td>
-              <td className="muted">{r.from_stage_id ? stageLabel(r.from_stage_id) : <span className="faint">Created</span>}</td>
-              <td>{stageLabel(r.to_stage_id)}</td>
-              <td className="muted">{employees.find((e) => e.id === r.changed_by)?.name ?? '—'}</td>
-              <td className="muted">{r.note ?? '—'}</td>
-            </tr>
-          ))}
+          {rows.map((r) => {
+            // The Zoho import wrote one row per deal: the stage it already had
+            // in Zoho, recorded under whoever ran the import. Not a move.
+            const imported = !r.from_stage_id && r.note === 'Imported from Zoho'
+            return (
+              <tr key={r.id}>
+                <td className="tn-num muted">{formatDateTime(r.changed_at)}</td>
+                <td className="muted"><span className="faint">{imported ? 'From Zoho' : r.from_stage_id ? stageLabel(r.from_stage_id) : 'Created'}</span></td>
+                <td>{stageLabel(r.to_stage_id)}</td>
+                <td className="muted">{imported ? 'Zoho import' : employees.find((e) => e.id === r.changed_by)?.name ?? '—'}</td>
+                <td className="muted">{r.note ?? '—'}</td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>

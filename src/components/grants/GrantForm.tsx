@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { Trash2 } from 'lucide-react'
 import { Button, Checkbox, Drawer, Input, Select, Textarea, useToast } from '../ui'
@@ -12,6 +12,7 @@ import { OrganisationPicker } from '../organisations/OrganisationPicker'
 import { ContractUpload } from './ContractUpload'
 import type { ContractFields } from '../../lib/documents'
 import { DictationTextarea } from '../DictationTextarea'
+import { SearchSelect } from '../SearchSelect'
 import { notifyMentions, useFrPeople } from '../../lib/mentions'
 import {
   evenSchedule, expandTemplate, milestonesFromContractRows,
@@ -36,6 +37,8 @@ export type Grant = {
   status: string
   health: string
   owner_user_id: string
+  /** The owner shown: a person in the tool or a former owner's name. */
+  owner_name?: string | null
   bank_account_id: string | null
   agreement_document_url: string | null
   agreement_document_path: string | null
@@ -52,13 +55,13 @@ const EMPTY = {
   organisation_id: '',
   agreement_number: '', capital_category: 'programmatic', total_value: '', currency: 'INR',
   is_fcra: false, signed_date: '', start_date: '', end_date: '', status: 'active',
-  owner_user_id: '', bank_account_id: '', agreement_document_url: '',
+  owner_name: '', bank_account_id: '', agreement_document_url: '',
   is_confidential: false, social_media_mention: false, notes: '',
 }
 type Draft = typeof EMPTY
 
-function toDraft(g: Grant | null, ownerFallback: string | null): Draft {
-  if (!g) return { ...EMPTY, owner_user_id: ownerFallback ?? '' }
+function toDraft(g: Grant | null, ownerFallback: string, nameOf: (id: string | null) => string): Draft {
+  if (!g) return { ...EMPTY, owner_name: ownerFallback }
   return {
     organisation_id: g.organisation_id ?? '',
     agreement_number: g.agreement_number ?? '',
@@ -70,7 +73,7 @@ function toDraft(g: Grant | null, ownerFallback: string | null): Draft {
     start_date: g.start_date ?? '',
     end_date: g.end_date ?? '',
     status: g.status ?? 'active',
-    owner_user_id: g.owner_user_id ?? '',
+    owner_name: g.owner_name || nameOf(g.owner_user_id),
     bank_account_id: g.bank_account_id ?? '',
     agreement_document_url: g.agreement_document_url ?? '',
     is_confidential: g.is_confidential ?? false,
@@ -106,6 +109,10 @@ export function GrantForm({
   const people = useFrPeople()
   const { employees } = useEmployees()
   const { accounts } = useBankAccounts()
+  // Read through a ref so the staff list arriving does not reset the form.
+  const employeesRef = useRef(employees)
+  employeesRef.current = employees
+  const [ownerNames, setOwnerNames] = useState<string[]>([])
 
   const [draft, setDraft] = useState<Draft>(EMPTY)
   const [currencies, setCurrencies] = useState<Currency[]>([])
@@ -128,7 +135,10 @@ export function GrantForm({
 
   useEffect(() => {
     if (!open) return
-    setDraft(toDraft(grant, access.employeeId))
+    const nameOf = (id: string | null) => employeesRef.current.find((e) => e.id === id)?.name ?? ''
+    setDraft(toDraft(grant, access.employeeName ?? '', nameOf))
+    void supabase.from('fr_grant_owner_names').select('name').then(({ data }) =>
+      setOwnerNames(((data ?? []) as Array<{ name: string }>).map((r) => r.name)))
     setContractPath(null)
     setTrancheCount('4')
     setScheduleRows(null)
@@ -244,7 +254,11 @@ export function GrantForm({
     if (!draft.signed_date) { toast.error('Signed date is required.'); return }
     if (!draft.start_date || !draft.end_date) { toast.error('The grant term is required.'); return }
     if (draft.end_date < draft.start_date) { toast.error('The end date cannot precede the start date.'); return }
-    if (!draft.owner_user_id) { toast.error('Pick an owner.'); return }
+    const ownerName = draft.owner_name.trim()
+    if (!ownerName) { toast.error('Add an owner.'); return }
+    // A team member's name puts the grant with them; any other name has no
+    // account (the database does the same).
+    const ownerId = employees.find((e) => e.name.toLowerCase() === ownerName.toLowerCase())?.id ?? null
 
     setBusy(true)
     try {
@@ -266,7 +280,7 @@ export function GrantForm({
         start_date: draft.start_date,
         end_date: draft.end_date,
         status: draft.status,
-        owner_user_id: draft.owner_user_id,
+        owner_name: ownerName,
         bank_account_id: draft.bank_account_id || null,
         agreement_document_url: draft.agreement_document_url.trim() || null,
         is_confidential: draft.is_confidential,
@@ -278,6 +292,7 @@ export function GrantForm({
       const { data, error } = isNew
         ? await supabase.from('fr_grants').insert({
           ...payload,
+          owner_user_id: ownerId,
           organisation_id: draft.organisation_id,
           // No opportunity behind it — that is the point of this path.
           opportunity_id: null,
@@ -343,7 +358,7 @@ export function GrantForm({
               milestone_type_id: m.milestone_type_id,
               title: m.title,
               due_date: m.due_date,
-              owner_user_id: draft.owner_user_id,
+              owner_user_id: ownerId,
               status: 'upcoming',
               created_by: access.employeeId,
             })),
@@ -493,15 +508,17 @@ export function GrantForm({
           {GRANT_STATUSES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Select>
 
-        <Select
+        <SearchSelect
           label="Owner"
           required
-          value={draft.owner_user_id}
-          onChange={(e) => set('owner_user_id', e.currentTarget.value)}
-        >
-          <option value="">—</option>
-          {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-        </Select>
+          freeText
+          value={draft.owner_name}
+          options={[
+            ...employees.map((e) => e.name),
+            ...ownerNames.filter((n) => !employees.some((e) => e.name.toLowerCase() === n.toLowerCase())).sort((a, b) => a.localeCompare(b)),
+          ].map((n) => ({ value: n, label: n }))}
+          onChange={(v) => set('owner_name', v)}
+        />
 
         <Input
           label="Agreement document URL"

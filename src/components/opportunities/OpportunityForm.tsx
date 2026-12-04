@@ -197,7 +197,8 @@ export function OpportunityForm({
     if (!draft.organisation_id && !newCompany) { toast.error('Pick or add a company.'); return }
     if (!draft.owner_name.trim()) { toast.error('Add an owner.'); return }
     // A typed name that isn't a team member sits with whoever adds it.
-    const ownerId = ownerMatch(draft.owner_name) ?? access.employeeId
+    // A team member's name puts it with them; any other name has no account.
+    const ownerId = ownerMatch(draft.owner_name) ?? null
     if (!draft.stage_id) { toast.error('Pick a stage.'); return }
 
     setBusy(true)
@@ -227,6 +228,7 @@ export function OpportunityForm({
           phone: newContact.phone.trim() || null,
           email: newContact.email.trim() || null,
           relationship_owner_user_id: ownerId,
+          relationship_owner_name: draft.owner_name.trim(),
           created_by: access.employeeId,
           updated_by: access.employeeId,
         }).select('id').single()

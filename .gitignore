@@ -33,3 +33,6 @@ Thumbs.db
 # Zoho document export → fr_documents: table SQL and the import function
 sql/phase5/documents.sql
 supabase/functions/fr-doc-import/
+
+# ---- personal notes, never pushed ----
+LARP.md

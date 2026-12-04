@@ -174,7 +174,7 @@ function GrantDetail() {
   const committed = Number(grant.total_value_inr ?? 0)
   const received = money?.received ?? 0
   const pct = collectionPct(received, committed)
-  const ownerName = employees.find((e) => e.id === grant.owner_user_id)?.name ?? '—'
+  const ownerName = grant.owner_name || employees.find((e) => e.id === grant.owner_user_id)?.name || '—'
   const bank = accounts.find((a) => a.id === grant.bank_account_id)
 
   return (

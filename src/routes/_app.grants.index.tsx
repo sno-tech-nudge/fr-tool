@@ -27,6 +27,9 @@ export const Route = createFileRoute('/_app/grants/')({
 })
 
 const PAGE_SIZE = 50
+/** Owner filter values for names that are not a person in the tool. */
+const NAME_PREFIX = 'n:'
+
 const DEFAULTS = {
   q: '', owner: '', status: 'active', capital_category: '', fcra: '', fy: '', page: '1',
 }
@@ -40,7 +43,7 @@ const DEFAULTS = {
  */
 const SELECT_COLS =
   'id, agreement_number, capital_category, total_value_inr, currency, is_fcra, ' +
-  'signed_date, start_date, end_date, status, owner_user_id, is_confidential, ' +
+  'signed_date, start_date, end_date, status, owner_user_id, owner_name, is_confidential, ' +
   'fr_organisations(id, name), fr_tranches(id, due_date, status, fr_remittances(amount_inr, confirmed_by_finance)), ' +
   'fr_compliance_milestones(due_date, status)'
 
@@ -56,6 +59,7 @@ type GrantRow = {
   end_date: string
   status: string
   owner_user_id: string
+  owner_name: string | null
   is_confidential: boolean
   fr_organisations: { id: string; name: string } | null
   fr_tranches: Array<{
@@ -124,6 +128,16 @@ function GrantsList({ views }: { views: React.ReactNode }) {
 
   const page = Math.max(1, Number(filters.page) || 1)
 
+  const ownerPick = effectiveOwner(filters.owner, access.employeeId)
+  const ownerText = ownerPick.startsWith(NAME_PREFIX) ? ownerPick.slice(NAME_PREFIX.length) : ''
+  const ownerId = ownerText ? '' : ownerPick
+  const ownerPersonName = ownerId ? employees.find((e) => e.id === ownerId)?.name ?? '' : ''
+  const [ownerNames, setOwnerNames] = useState<string[]>([])
+  useEffect(() => {
+    void supabase.from('fr_grant_owner_names').select('name').then(({ data }) =>
+      setOwnerNames(((data ?? []) as Array<{ name: string }>).map((r) => r.name)))
+  }, [])
+
   const load = useCallback(async () => {
     setRows(null)
     setError(null)
@@ -139,8 +153,11 @@ function GrantsList({ views }: { views: React.ReactNode }) {
       .is('fr_tranches.fr_remittances.deleted_at', null)
 
     if (filters.q) q = q.ilike('fr_organisations.name', `%${sanitizeSearch(filters.q)}%`)
-    const owner = effectiveOwner(filters.owner, access.employeeId)
-    if (owner) q = q.eq('owner_user_id', owner)
+    // A person matches on their name, so grants named for them count even
+    // where they sit on another account; n:<name> is a former owner's name.
+    if (ownerText) q = q.eq('owner_name', ownerText)
+    else if (ownerPersonName) q = q.eq('owner_name', ownerPersonName)
+    else if (ownerId) q = q.eq('owner_user_id', ownerId)
     // 'all' is a real value: an empty filter is dropped from the URL, which
     // would put the page back on its default of active grants.
     if (filters.status && filters.status !== 'all') q = q.eq('status', filters.status)
@@ -160,13 +177,13 @@ function GrantsList({ views }: { views: React.ReactNode }) {
     setRows((data ?? []) as unknown as GrantRow[])
     setTotal(count ?? 0)
   }, [
-    filters.q, filters.owner, filters.status, filters.capital_category,
-    filters.fcra, filters.fy, page, access.employeeId,
+    filters.q, ownerText, ownerPersonName, ownerId, filters.status, filters.capital_category,
+    filters.fcra, filters.fy, page,
   ])
 
   useEffect(() => { void load() }, [load])
 
-  const ownerName = (id: string) => employees.find((e) => e.id === id)?.name ?? '—'
+  const ownerName = (g: GrantRow) => g.owner_name || employees.find((e) => e.id === g.owner_user_id)?.name || '—'
 
   const committed = (rows ?? []).reduce((s, g) => s + Number(g.total_value_inr ?? 0), 0)
   const received = (rows ?? []).reduce((s, g) => s + receivedOf(g), 0)
@@ -203,7 +220,14 @@ function GrantsList({ views }: { views: React.ReactNode }) {
           label="Owner"
           width={190}
           value={ownerSelectValue(filters.owner, access.employeeId)}
-          options={[{ value: ANY_OWNER, label: 'Anyone' }, ...employees.map((e) => ({ value: e.id, label: e.name }))]}
+          options={[
+            { value: ANY_OWNER, label: 'Anyone' },
+            ...employees.map((e) => ({ value: e.id, label: e.name })),
+            ...ownerNames
+              .filter((n) => !employees.some((e) => e.name.trim().toLowerCase() === n.trim().toLowerCase()))
+              .sort((a, b) => a.localeCompare(b))
+              .map((n) => ({ value: NAME_PREFIX + n, label: n })),
+          ]}
           onChange={(v) => setFilter('owner', ownerParam(v, access.employeeId))}
         />
         <Select label="Category" value={filters.capital_category} onChange={(e) => setFilter('capital_category', e.currentTarget.value)}>
@@ -300,7 +324,7 @@ function GrantsList({ views }: { views: React.ReactNode }) {
                         </Badge>
                       </td>
                       <td><RagBadge value={healthOf(g)} /></td>
-                      <td className="muted">{ownerName(g.owner_user_id)}</td>
+                      <td className="muted">{ownerName(g)}</td>
                     </tr>
                   )
                 })}
