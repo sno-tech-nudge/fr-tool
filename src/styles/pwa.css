@@ -5,6 +5,24 @@
    the desktop shell. A fix = a className hook + a scoped rule here.
    ============================================================ */
 
+/* ---------- sizes ----------
+   Every size below follows the screen's width instead of a fixed pixel
+   count: each token equals the old fixed value at a 375px phone and grows or
+   shrinks from there, between a floor (so a small phone is still usable) and
+   a cap (so a tablet is not enormous). */
+html[data-app-shell="pwa"] {
+  --pwa-gutter: clamp(12px, 4.27vw, 24px);     /* 16px at 375 */
+  --pwa-tap: clamp(40px, 10.67vw, 48px);       /* buttons, fields: 40px at 375 */
+  --pwa-tap-sm: clamp(36px, 9.6vw, 44px);      /* small buttons: 36px at 375 */
+  --pwa-header: clamp(52px, 14.93vw, 64px);    /* top bar: 56px at 375 */
+  --pwa-tabbar: clamp(56px, 16vw, 68px);       /* bottom bar: 60px at 375 */
+  --pwa-title: clamp(19px, 6.67vw, 30px);      /* page titles, big numbers: 25px at 375 */
+  --pwa-pad: clamp(8px, 3.2vw, 16px);          /* table cells: 12px at 375 */
+  --pwa-col-min: clamp(108px, 35.2vw, 200px);  /* first table column: 132px at 375 */
+  --pwa-col-max: clamp(140px, 44.8vw, 260px);  /* ...and its widest: 168px at 375 */
+  --pwa-chart: clamp(240px, 69.3vw, 420px);    /* chart height: 260px at 375 */
+}
+
 /* ---------- shell ---------- */
 html[data-app-shell="pwa"] .fr-pwa {
   min-height: 100vh;
@@ -18,15 +36,24 @@ html[data-app-shell="pwa"] .fr-pwa__header {
   top: 0;
   z-index: 40;
   box-sizing: border-box;
-  min-height: calc(56px + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) max(var(--space-4), env(safe-area-inset-right, 0px)) 0 max(var(--space-4), env(safe-area-inset-left, 0px));
+  min-height: calc(var(--pwa-header) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) max(var(--pwa-gutter), env(safe-area-inset-right, 0px)) 0 max(var(--pwa-gutter), env(safe-area-inset-left, 0px));
   display: flex;
   align-items: center;
   gap: var(--space-3);
   background: var(--surface-card);
   border-bottom: var(--border-width) solid var(--border);
 }
-html[data-app-shell="pwa"] .fr-pwa__logo { width: 28px; height: 28px; border-radius: 6px; flex: none; }
+html[data-app-shell="pwa"] .fr-pwa__logo { display: block; width: 28px; height: 28px; border-radius: 6px; flex: none; }
+/* The logo is the Home link, from any page. Its tap area is padded out to a
+   finger's size; the negative margin keeps the header layout as it was. */
+html[data-app-shell="pwa"] .fr-pwa__home {
+  flex: none;
+  display: block;
+  padding: 6px;
+  margin: -6px;
+  -webkit-tap-highlight-color: transparent;
+}
 html[data-app-shell="pwa"] .fr-pwa__title {
   flex: 1 1 auto;
   min-width: 0;
@@ -38,13 +65,13 @@ html[data-app-shell="pwa"] .fr-pwa__title {
   text-overflow: ellipsis;
 }
 html[data-app-shell="pwa"] .fr-pwa__actions { flex: none; display: flex; align-items: center; }
-html[data-app-shell="pwa"] .fr-pwa__actions .bell__button { width: 40px; height: 40px; }
+html[data-app-shell="pwa"] .fr-pwa__actions .bell__button { width: var(--pwa-tap); height: var(--pwa-tap); }
 
 /* The page scrolls (the document), not <main>; the bottom padding clears the bar. */
 html[data-app-shell="pwa"] .fr-pwa__main {
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
-  padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px) + var(--space-4));
+  padding-bottom: calc(var(--pwa-tabbar) + env(safe-area-inset-bottom, 0px) + var(--pwa-gutter));
 }
 
 html[data-app-shell="pwa"] .fr-pwa__tabbar {
@@ -54,13 +81,13 @@ html[data-app-shell="pwa"] .fr-pwa__tabbar {
   bottom: 0;
   z-index: 40;
   box-sizing: border-box;
-  height: calc(60px + env(safe-area-inset-bottom, 0px));
+  height: calc(var(--pwa-tabbar) + env(safe-area-inset-bottom, 0px));
   padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   display: flex;
   background: var(--surface-card);
   border-top: var(--border-width) solid var(--border);
 }
-/* Top-aligned at the old centred offset (60px bar, 34px content) so a label
+/* Top-aligned at the centred offset (bar height less 34px of content, halved) so a label
    that wraps to two lines never pushes its icon out of line with the rest. */
 html[data-app-shell="pwa"] .fr-pwa__tab {
   flex: 1 1 0;
@@ -70,11 +97,11 @@ html[data-app-shell="pwa"] .fr-pwa__tab {
   align-items: center;
   justify-content: flex-start;
   gap: 2px;
-  padding: 13px 2px 0;
+  padding: calc((var(--pwa-tabbar) - 34px) / 2) 2px 0;
   border: 0;
   background: none;
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: clamp(10px, 2.93vw, 12px);
   line-height: 1.15;
   text-align: center;
   color: var(--text-muted);
@@ -88,7 +115,7 @@ html[data-app-shell="pwa"] .fr-pwa__tab[data-active='true'] { color: var(--ink);
 /* More: a drop-up sheet above the bar; the bar stays tappable to close it. */
 html[data-app-shell="pwa"] .fr-pwa__scrim {
   position: fixed;
-  inset: 0 0 calc(60px + env(safe-area-inset-bottom, 0px)) 0;
+  inset: 0 0 calc(var(--pwa-tabbar) + env(safe-area-inset-bottom, 0px)) 0;
   z-index: 39;
   display: flex;
   align-items: flex-end;
@@ -149,7 +176,7 @@ html[data-app-shell="pwa"] .fr-pwa__sheetitem[data-active='true'] { background: 
 html[data-app-shell="pwa"] .fr-pwa__sheetitem--hint { cursor: default; font-size: var(--text-sm); color: var(--text-muted); }
 
 /* ---------- page-wide ---------- */
-html[data-app-shell="pwa"] .page { padding: var(--space-4); }
+html[data-app-shell="pwa"] .page { padding: var(--pwa-gutter); }
 /* The desktop bell floats over the page head; here it lives in the header. */
 html[data-app-shell="pwa"] .page > .page__head:first-child,
 html[data-app-shell="pwa"] .page > .backlink:first-child + .page__head,
@@ -163,11 +190,11 @@ html[data-app-shell="pwa"] .homesec__head:has(.newssearch) { flex-wrap: wrap; al
 html[data-app-shell="pwa"] .homesec__head:has(.newssearch) > .homesec__action { flex: 1 1 100%; }
 html[data-app-shell="pwa"] .homesec__action > .row:has(.newssearch) { width: 100%; }
 html[data-app-shell="pwa"] .newssearch { flex: 1 1 0; min-width: 0; width: auto; }
-html[data-app-shell="pwa"] .newssearch .searchbox { min-width: 0; height: 40px; }
-html[data-app-shell="pwa"] .homesec__action > .row:has(.newssearch) > .btn { min-height: 40px; }
+html[data-app-shell="pwa"] .newssearch .searchbox { min-width: 0; height: var(--pwa-tap); }
+html[data-app-shell="pwa"] .homesec__action > .row:has(.newssearch) > .btn { min-height: var(--pwa-tap); }
 
 /* One card at a time, edge to edge, arrows riding on the card edges. */
-html[data-app-shell="pwa"] .newsrail { margin-inline: calc(-1 * var(--space-4)); }
+html[data-app-shell="pwa"] .newsrail { margin-inline: calc(-1 * var(--pwa-gutter)); }
 html[data-app-shell="pwa"] .newsrail__track {
   gap: var(--space-3);
   padding: 2px 22px var(--space-2);
@@ -177,7 +204,7 @@ html[data-app-shell="pwa"] .newsrail__track {
 }
 /* min-width: 0, or the card's one-line chip and footer set its width instead. */
 html[data-app-shell="pwa"] .newscard { flex: 0 0 100%; min-width: 0; box-sizing: border-box; padding: var(--space-4); }
-html[data-app-shell="pwa"] .newsrail__nav { width: 36px; height: 36px; }
+html[data-app-shell="pwa"] .newsrail__nav { width: calc(var(--pwa-tap) - 4px); height: calc(var(--pwa-tap) - 4px); }
 html[data-app-shell="pwa"] .newsrail__nav--prev { left: 4px; }
 html[data-app-shell="pwa"] .newsrail__nav--next { right: 4px; }
 
@@ -192,11 +219,17 @@ html[data-app-shell="pwa"] .page__head {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--pwa-gutter);
 }
 html[data-app-shell="pwa"] .page__head > :first-child { flex: 1 1 auto; min-width: 0; }
 html[data-app-shell="pwa"] .page__head > .row { flex-wrap: wrap; gap: var(--space-2) !important; }
-html[data-app-shell="pwa"] .page__title { font-size: var(--text-lg); }
+/* A head row that holds Export (Deals): it takes its own line, the view
+   switch stays at the left, and the buttons gather at the right with Export
+   always last. */
+html[data-app-shell="pwa"] .page__head > .row:has(> .exportmenu) { flex: 1 1 100%; }
+html[data-app-shell="pwa"] .page__head > .row:has(> .exportmenu) > .btn { order: 1; margin-left: auto; }
+html[data-app-shell="pwa"] .page__head > .row:has(> .exportmenu) > .exportmenu { order: 2; }
+html[data-app-shell="pwa"] .page__title { font-size: var(--pwa-title); }
 
 /* Record pages (deal, company, grant): the name gets the full width; the
    stage picker and buttons sit on their own row beneath. */
@@ -209,19 +242,19 @@ html[data-app-shell="pwa"] .rechead__name { overflow-wrap: anywhere; }
 /* ---------- deals board ----------
    The board fills exactly the space between header and bottom bar, and shows
    one stage per screen with the next peeking in; swipe to move between them. */
-html[data-app-shell="pwa"] .fr-pwa__main:has(> .page--board) { padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
+html[data-app-shell="pwa"] .fr-pwa__main:has(> .page--board) { padding-bottom: calc(var(--pwa-tabbar) + env(safe-area-inset-bottom, 0px)); }
 html[data-app-shell="pwa"] .page--board {
-  height: calc(100dvh - 56px - env(safe-area-inset-top, 0px) - 60px - env(safe-area-inset-bottom, 0px));
+  height: calc(100dvh - var(--pwa-header) - env(safe-area-inset-top, 0px) - var(--pwa-tabbar) - env(safe-area-inset-bottom, 0px));
 }
 html[data-app-shell="pwa"] .page--board .kboard {
-  margin-inline: calc(-1 * var(--space-4));
-  padding-inline: var(--space-4);
-  scroll-padding-inline: var(--space-4);
+  margin-inline: calc(-1 * var(--pwa-gutter));
+  padding-inline: var(--pwa-gutter);
+  scroll-padding-inline: var(--pwa-gutter);
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
 }
-html[data-app-shell="pwa"] .page--board .kcol { flex: 0 0 calc(100% - 40px); scroll-snap-align: start; }
+html[data-app-shell="pwa"] .page--board .kcol { flex: 0 0 calc(100% - 2.5 * var(--pwa-gutter)); scroll-snap-align: start; }
 
 /* ---------- drawers, dialogs, toasts ----------
    Drawers are full-screen sheets sized to the visible screen (dvh, so the
@@ -243,17 +276,17 @@ html[data-app-shell="pwa"] .dialog__actions > .btn { flex: 1 1 0; }
 
 /* Toasts sit above the bottom bar, full width. */
 html[data-app-shell="pwa"] .toasts {
-  left: var(--space-4);
-  right: var(--space-4);
-  bottom: calc(60px + env(safe-area-inset-bottom, 0px) + var(--space-3));
+  left: var(--pwa-gutter);
+  right: var(--pwa-gutter);
+  bottom: calc(var(--pwa-tabbar) + env(safe-area-inset-bottom, 0px) + var(--space-3));
 }
 
 /* Record-page tabs: a swipeable row, tighter, with no scroll bar; the last
    visible tab is cut by the edge, which shows there is more to swipe to. */
 html[data-app-shell="pwa"] .tabs {
-  gap: var(--space-4);
-  margin-inline: calc(-1 * var(--space-4));
-  padding-inline: var(--space-4);
+  gap: var(--pwa-gutter);
+  margin-inline: calc(-1 * var(--pwa-gutter));
+  padding-inline: var(--pwa-gutter);
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
@@ -277,18 +310,18 @@ html[data-app-shell="pwa"] .homesec__action { max-width: 100%; }
 html[data-app-shell="pwa"] .homesec__action > .row { flex-wrap: wrap; gap: var(--space-2) var(--space-3) !important; }
 
 /* ---------- buttons ---------- */
-html[data-app-shell="pwa"] .btn { min-height: 40px; max-width: 100%; padding-inline: 0.9em; }
-html[data-app-shell="pwa"] .viewswitch button { min-height: 38px; }
-html[data-app-shell="pwa"] .btn--sm { min-height: 36px; }
+html[data-app-shell="pwa"] .btn { min-height: var(--pwa-tap); max-width: 100%; padding-inline: 0.9em; }
+html[data-app-shell="pwa"] .viewswitch button { min-height: calc(var(--pwa-tap) - 2px); }
+html[data-app-shell="pwa"] .btn--sm { min-height: var(--pwa-tap-sm); }
 /* A long-named button shows only its icon (usePwaEnhancements folds it);
    press and hold shows the name. */
 html[data-app-shell="pwa"] .btn.fr-pwa-iconbtn {
-  width: 40px;
+  width: var(--pwa-tap);
   padding: 0;
   -webkit-touch-callout: none;
   user-select: none;
 }
-html[data-app-shell="pwa"] .btn--sm.fr-pwa-iconbtn { width: 36px; }
+html[data-app-shell="pwa"] .btn--sm.fr-pwa-iconbtn { width: var(--pwa-tap-sm); }
 html[data-app-shell="pwa"] .btn.fr-pwa-iconbtn > span { display: none; }
 html[data-app-shell="pwa"] .btn.fr-pwa-iconbtn > svg { width: 18px; height: 18px; }
 html[data-app-shell="pwa"] .fr-pwa-tip {
@@ -313,34 +346,51 @@ html[data-app-shell="pwa"] .filterbar {
   gap: var(--space-2) var(--space-3);
   align-items: end;
 }
-html[data-app-shell="pwa"] .filterbar > .searchbox { grid-column: 1 / -1; min-width: 0; height: 40px; box-sizing: border-box; }
+html[data-app-shell="pwa"] .filterbar > .searchbox { grid-column: 1 / -1; min-width: 0; height: var(--pwa-tap); box-sizing: border-box; }
 /* The icon sits at the end of the search row; the search keeps its width. */
-html[data-app-shell="pwa"] .filterbar:has(> .fr-pwa-filtertoggle) > .searchbox { margin-right: 48px; }
-html[data-app-shell="pwa"] .filterbar > .fr-pwa-filtertoggle { position: absolute; top: 0; right: 0; width: 40px; padding: 0; }
+html[data-app-shell="pwa"] .filterbar:has(> .fr-pwa-filtertoggle) > .searchbox { margin-right: calc(var(--pwa-tap) + 8px); }
+html[data-app-shell="pwa"] .filterbar > .fr-pwa-filtertoggle { position: absolute; top: 0; right: 0; width: var(--pwa-tap); padding: 0; }
 html[data-app-shell="pwa"] .filterbar:not(:has(> .searchbox)) > .fr-pwa-filtertoggle { position: static; grid-column: 1 / -1; justify-self: end; }
 html[data-app-shell="pwa"] .filterbar:has(> .fr-pwa-filtertoggle):not([data-fr-open]) > :not(.searchbox, .fr-pwa-filtertoggle) { display: none; }
 html[data-app-shell="pwa"] .filterbar .field { min-width: 0 !important; width: auto !important; }
-html[data-app-shell="pwa"] .filterbar :is(.select, .input, .multiselect__button) { width: 100% !important; min-height: 40px; }
+html[data-app-shell="pwa"] .filterbar :is(.select, .input, .multiselect__button) { width: 100% !important; min-height: var(--pwa-tap); }
 
-/* Dashboards: the Filters icon and Export sit at the right of the heading.
-   The panel's box dissolves (display: contents) so its buttons can share the
-   heading's row; open, each pill group is a swipeable row under the heading. */
+/* Dashboards: Customise, Filters and Export share the heading's row, at the
+   right, in that order. The panel and its button row dissolve
+   (display: contents) so the buttons become grid items beside the title;
+   open, each pill group is a swipeable row under the heading. The Reset
+   button is not shown on a phone (the pills toggle off by tapping them). */
 html[data-app-shell="pwa"] .page:has(> .filterpanel > .fr-pwa-filtertoggle) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   column-gap: var(--space-2);
   align-content: start;
+  position: relative;
 }
 html[data-app-shell="pwa"] .page:has(> .filterpanel > .fr-pwa-filtertoggle) > * { grid-column: 1 / -1; min-width: 0; }
-html[data-app-shell="pwa"] .page:has(> .filterpanel > .fr-pwa-filtertoggle) > .page__head { grid-column: 1; grid-row: 1; }
+html[data-app-shell="pwa"] .page:has(> .filterpanel > .fr-pwa-filtertoggle) > .page__head { grid-column: 1; grid-row: 1; margin-bottom: var(--space-2); }
 html[data-app-shell="pwa"] .filterpanel:has(> .fr-pwa-filtertoggle) { display: contents; }
 html[data-app-shell="pwa"] .filterpanel > * { grid-column: 1 / -1; justify-self: start; }
-html[data-app-shell="pwa"] .filterpanel > .fr-pwa-filtertoggle { grid-column: 2; grid-row: 1; align-self: start; width: 40px; padding: 0; }
-html[data-app-shell="pwa"] .filterpanel > .exportmenu { grid-column: 3; grid-row: 1; align-self: start; }
-html[data-app-shell="pwa"] .filterpanel .exportmenu > .btn { min-height: 40px; }
+html[data-app-shell="pwa"] .filterpanel > .row { display: contents; }
+html[data-app-shell="pwa"] .filterpanel > .row > .exportmenu { grid-row: 1; align-self: start; margin-left: 0; }
+html[data-app-shell="pwa"] .filterpanel > .row > .exportmenu:first-child { grid-column: 2; }
+/* The Customise menu hangs from the page's right edge, not from its narrow
+   icon button, so it cannot run off the left of the screen. */
+html[data-app-shell="pwa"] .filterpanel > .row > .exportmenu:first-child { position: static; }
+html[data-app-shell="pwa"] .filterpanel > .row > .exportmenu:first-child > .exportmenu__panel { top: calc(var(--pwa-gutter) + var(--pwa-tap) + 6px); right: var(--pwa-gutter); }
+html[data-app-shell="pwa"] .filterpanel > .row > .exportmenu:last-child { grid-column: 4; }
+html[data-app-shell="pwa"] .filterpanel > .fr-pwa-filtertoggle { grid-column: 3; grid-row: 1; align-self: start; width: var(--pwa-tap); padding: 0; }
+html[data-app-shell="pwa"] .filterpanel .exportmenu > .btn { min-height: var(--pwa-tap); }
+html[data-app-shell="pwa"] .filterpanel .exportmenu > .btn.fr-pwa-iconbtn { width: var(--pwa-tap); }
 html[data-app-shell="pwa"] .filterpanel:not([data-fr-open]) > .filtergroup { display: none; }
 html[data-app-shell="pwa"] .filterpanel > .filtergroup { justify-self: stretch; margin-bottom: var(--space-3); }
-html[data-app-shell="pwa"] .filterpanel > .btn--ghost { margin-bottom: var(--space-3); }
+html[data-app-shell="pwa"] .filterpanel > .btn--ghost { display: none; }
+/* The very smallest phones: a tighter title and gaps so the heading still
+   fits beside the three buttons. */
+@media (max-width: 359px) {
+  html[data-app-shell="pwa"] .page:has(> .filterpanel > .fr-pwa-filtertoggle) { column-gap: var(--space-1); }
+  html[data-app-shell="pwa"] .page:has(> .filterpanel > .fr-pwa-filtertoggle) .page__title { font-size: 18px; }
+}
 
 /* Open filters: the icon button turns solid brown. */
 html[data-app-shell="pwa"] .fr-pwa-filtertoggle[aria-expanded="true"] { --_bg: var(--action); --_fg: var(--action-text); }
@@ -364,8 +414,12 @@ html[data-app-shell="pwa"] .filterpanel .pillrow {
 html[data-app-shell="pwa"] .filterpanel .pillrow::-webkit-scrollbar { display: none; }
 html[data-app-shell="pwa"] .filterpanel .pill { flex: none; min-height: 32px; }
 
-/* Charts one per row; the desktop 340px column minimum is wider than a small phone. */
-html[data-app-shell="pwa"] .chartgrid { grid-template-columns: minmax(0, 1fr); }
+/* Charts: one per row on a phone, two on a tablet. The desktop 340px column
+   minimum is wider than a small phone, so it gives way to the screen's width. */
+html[data-app-shell="pwa"] .chartgrid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--pwa-gutter); }
+/* A chart's height is set in pixels on the chart; on a bigger screen it grows
+   with the width (a floor, never a shrink below what the chart set). */
+html[data-app-shell="pwa"] .chartgrid > .card > div[style*="height:"] { min-height: var(--pwa-chart) !important; }
 
 /* Tapping a chart focuses it, and the phone draws its heavy black focus ring
    around the bars. A tap should only highlight: a soft brown band behind the
@@ -374,8 +428,24 @@ html[data-app-shell="pwa"] .recharts-wrapper,
 html[data-app-shell="pwa"] .recharts-wrapper * { outline: none; -webkit-tap-highlight-color: transparent; }
 html[data-app-shell="pwa"] .recharts-tooltip-cursor { fill: color-mix(in srgb, var(--brown-700) 10%, transparent); }
 
+/* A two-line axis label (see usePwaEnhancements) needs the legend to step
+   down a little so the second line is not touching it. */
+html[data-app-shell="pwa"] .recharts-wrapper:has(text[data-fr-split]) .recharts-legend-wrapper { transform: translateY(8px); }
+
+/* The ring's tooltip opens at the slice, which on a ring is the middle of
+   the circle, on top of the total. It sits just under the ring instead,
+   centred, over legend rows that repeat the same figures. !important beats
+   the inline position the chart sets on every move. */
+html[data-app-shell="pwa"] .donut__plot .recharts-tooltip-wrapper {
+  top: 100% !important;
+  left: 50% !important;
+  transform: translate(-50%, var(--space-1)) !important;
+  transition: none !important;
+  z-index: 5;
+}
+
 /* Number tiles: the figure stays on one line in a half-width tile. */
-html[data-app-shell="pwa"] .kpi__value { font-size: var(--text-lg); white-space: nowrap; }
+html[data-app-shell="pwa"] .kpi__value { font-size: var(--pwa-title); white-space: nowrap; }
 
 /* ---------- tables ----------
    Wide tables scroll inside their own box. The first column (the record's
@@ -388,7 +458,7 @@ html[data-app-shell="pwa"] :is(.tablewrap, .homesec__scroll, .tablescroll) {
 /* Some boxes cap their height with an inline overflow that also shuts off
    sideways scrolling (the overdue table on Grants & money). */
 html[data-app-shell="pwa"] .tablewrap[style*="overflow"] { overflow-x: auto !important; }
-html[data-app-shell="pwa"] .table :is(th, td) { padding: var(--space-3); }
+html[data-app-shell="pwa"] .table :is(th, td) { padding: var(--pwa-pad); }
 html[data-app-shell="pwa"] .table td:not(:first-child) { white-space: nowrap; }
 html[data-app-shell="pwa"] :is(.tablewrap, .homesec__scroll, .tablescroll) .table :is(th, td):first-child {
   position: sticky;
@@ -398,7 +468,7 @@ html[data-app-shell="pwa"] :is(.tablewrap, .homesec__scroll, .tablescroll) .tabl
   box-shadow: inset -1px 0 0 var(--border);
 }
 html[data-app-shell="pwa"] :is(.tablewrap, .homesec__scroll, .tablescroll) .table th:first-child { background: var(--surface-paper); z-index: 2; }
-html[data-app-shell="pwa"] :is(.tablewrap, .homesec__scroll, .tablescroll) .table td:first-child:not(.tn-num) { min-width: 132px; max-width: 168px; overflow-wrap: anywhere; }
+html[data-app-shell="pwa"] :is(.tablewrap, .homesec__scroll, .tablescroll) .table td:first-child:not(.tn-num) { min-width: var(--pwa-col-min); max-width: var(--pwa-col-max); overflow-wrap: anywhere; }
 
 /* Configuration lists: the Order number column is dropped and the name
    (the next column) is the one pinned. usePwaEnhancements marks the table. */

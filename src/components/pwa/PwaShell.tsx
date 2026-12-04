@@ -48,7 +48,9 @@ export function PwaShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="fr-pwa">
       <header className="fr-pwa__header">
-        <img className="fr-pwa__logo" src="/icons/icon-192.png" alt="The/Nudge" />
+        <Link to="/" className="fr-pwa__home" aria-label="Home">
+          <img className="fr-pwa__logo" src="/icons/icon-192.png" alt="" />
+        </Link>
         <span className="fr-pwa__title">{current?.label ?? 'Fundraising'}</span>
         <div className="fr-pwa__actions"><MentionBell /></div>
       </header>

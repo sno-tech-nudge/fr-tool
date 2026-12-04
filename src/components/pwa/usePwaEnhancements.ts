@@ -13,6 +13,14 @@ import { useEffect } from 'react'
 
 /** Labels longer than this many characters fold to their icon. */
 const LONG_LABEL = 10
+/**
+ * Buttons that are always an icon on a phone, whatever the length of the name:
+ * Customise anywhere, and Deals' "Add deal" in the page header (the empty-state
+ * button of the same name keeps its text).
+ */
+function alwaysIcon(b: HTMLElement, label: string) {
+  return label === 'Customise' || (label === 'Add deal' && !!b.closest('.page__head'))
+}
 const ICON_CLASS = 'fr-pwa-iconbtn'
 const TOGGLE_CLASS = 'fr-pwa-filtertoggle'
 const HOLD_MS = 450
@@ -22,7 +30,7 @@ const FILTER_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="
 function foldButtons() {
   document.querySelectorAll<HTMLElement>(`.btn:not(.${TOGGLE_CLASS})`).forEach((b) => {
     const label = b.querySelector(':scope > span')?.textContent?.trim() ?? ''
-    const fold = !!b.querySelector(':scope > svg') && label.length > LONG_LABEL
+    const fold = !!b.querySelector(':scope > svg') && (label.length > LONG_LABEL || alwaysIcon(b, label))
     if (fold) {
       if (!b.classList.contains(ICON_CLASS)) b.classList.add(ICON_CLASS)
       // Name it for screen readers, unless the page already did.
@@ -75,6 +83,48 @@ function markWideDetails() {
   })
 }
 
+/**
+ * Chart axis labels made of two words ("No date" on Pipeline by fiscal year)
+ * run into their neighbour on a phone, where every label has to fit in a
+ * narrow slot. They are stacked on two lines instead. The chart's own tspan
+ * keeps the first word, so React still owns the node; the rest are extra
+ * tspans, removed again on unmount or if the chart re-draws the label.
+ */
+const SPLIT_ATTR = 'data-fr-split'
+function splitAxisLabels() {
+  document.querySelectorAll<SVGTextElement>('.fr-pwa__main .recharts-xAxis-tick-labels text.recharts-cartesian-axis-tick-value').forEach((t) => {
+    const spans = t.querySelectorAll(':scope > tspan')
+    const done = t.getAttribute(SPLIT_ATTR)
+    if (done !== null) {
+      const [first] = done.split(' ')
+      if (spans.length > 1 && spans[0].textContent === first) return
+      unsplit(t) // the chart redrew the label: start again from what it wrote
+    }
+    const first = t.querySelector(':scope > tspan')
+    const text = first?.textContent ?? ''
+    if (!first || t.querySelectorAll(':scope > tspan').length !== 1 || !/^\S+ \S+/.test(text)) return
+    const [head, ...rest] = text.split(' ')
+    t.setAttribute(SPLIT_ATTR, text)
+    first.textContent = head
+    const x = first.getAttribute('x')
+    rest.forEach((word) => {
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'tspan')
+      if (x !== null) line.setAttribute('x', x)
+      line.setAttribute('dy', '1.05em')
+      line.textContent = word
+      t.appendChild(line)
+    })
+  })
+}
+
+function unsplit(t: Element) {
+  const original = t.getAttribute(SPLIT_ATTR)
+  const spans = t.querySelectorAll(':scope > tspan')
+  for (let i = 1; i < spans.length; i++) spans[i].remove()
+  if (original !== null && spans[0]) spans[0].textContent = original
+  t.removeAttribute(SPLIT_ATTR)
+}
+
 /** Configuration lists lead with an Order number; on a phone it is dropped. */
 const NOORDER_CLASS = 'fr-pwa-noorder'
 function markOrderTables() {
@@ -94,6 +144,7 @@ export function usePwaEnhancements() {
       wireFilterBars()
       markWideDetails()
       markOrderTables()
+      splitAxisLabels()
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(run) }
     run()
@@ -167,6 +218,7 @@ export function usePwaEnhancements() {
       document.querySelectorAll('[data-fr-open]').forEach((f) => f.removeAttribute('data-fr-open'))
       document.querySelectorAll(`.${WIDE_CLASS}`).forEach((r) => r.classList.remove(WIDE_CLASS))
       document.querySelectorAll(`.${NOORDER_CLASS}`).forEach((t) => t.classList.remove(NOORDER_CLASS))
+      document.querySelectorAll(`[${SPLIT_ATTR}]`).forEach(unsplit)
     }
   }, [])
 }
