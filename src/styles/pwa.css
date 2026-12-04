@@ -367,6 +367,13 @@ html[data-app-shell="pwa"] .filterpanel .pill { flex: none; min-height: 32px; }
 /* Charts one per row; the desktop 340px column minimum is wider than a small phone. */
 html[data-app-shell="pwa"] .chartgrid { grid-template-columns: minmax(0, 1fr); }
 
+/* Tapping a chart focuses it, and the phone draws its heavy black focus ring
+   around the bars. A tap should only highlight: a soft brown band behind the
+   tapped row or column, with the tooltip. */
+html[data-app-shell="pwa"] .recharts-wrapper,
+html[data-app-shell="pwa"] .recharts-wrapper * { outline: none; -webkit-tap-highlight-color: transparent; }
+html[data-app-shell="pwa"] .recharts-tooltip-cursor { fill: color-mix(in srgb, var(--brown-700) 10%, transparent); }
+
 /* Number tiles: the figure stays on one line in a half-width tile. */
 html[data-app-shell="pwa"] .kpi__value { font-size: var(--text-lg); white-space: nowrap; }
 
