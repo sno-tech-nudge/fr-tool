@@ -223,6 +223,10 @@ html[data-app-shell="pwa"] .page__head {
 }
 html[data-app-shell="pwa"] .page__head > :first-child { flex: 1 1 auto; min-width: 0; }
 html[data-app-shell="pwa"] .page__head > .row { flex-wrap: wrap; gap: var(--space-2) !important; }
+/* A head with one button of its own (Grants, Companies): the button stays on
+   the title's line at the right; a long summary under the title wraps instead. */
+html[data-app-shell="pwa"] .page__head:has(> .btn:last-child) { flex-wrap: nowrap; align-items: flex-start; }
+html[data-app-shell="pwa"] .page__head > .btn:last-child { flex: none; margin-left: auto; }
 /* A head row that holds Export (Deals): it takes its own line, the view
    switch stays at the left, and the buttons gather at the right with Export
    always last. */
@@ -354,6 +358,33 @@ html[data-app-shell="pwa"] .filterbar:not(:has(> .searchbox)) > .fr-pwa-filterto
 html[data-app-shell="pwa"] .filterbar:has(> .fr-pwa-filtertoggle):not([data-fr-open]) > :not(.searchbox, .fr-pwa-filtertoggle) { display: none; }
 html[data-app-shell="pwa"] .filterbar .field { min-width: 0 !important; width: auto !important; }
 html[data-app-shell="pwa"] .filterbar :is(.select, .input, .multiselect__button) { width: 100% !important; min-height: var(--pwa-tap); }
+/* A bar's end controls (Contacts' Columns) are not filters: they stay out of
+   the fold, as an icon on the search row just before the Filters icon. */
+html[data-app-shell="pwa"] .filterbar:has(> .searchbox):has(> .fr-pwa-filtertoggle):has(> .filterbar__end) > .searchbox { margin-right: calc(2 * var(--pwa-tap) + 16px); }
+html[data-app-shell="pwa"] .filterbar:has(> .searchbox):has(> .fr-pwa-filtertoggle) > .filterbar__end {
+  display: block !important;
+  position: absolute;
+  top: 0;
+  right: calc(var(--pwa-tap) + 8px);
+  margin: 0;
+}
+html[data-app-shell="pwa"] .filterbar__end .btn.fr-pwa-iconbtn { width: var(--pwa-tap); min-height: var(--pwa-tap); }
+
+/* Contacts: all four icons share the title's line, like Dashboards — Columns
+   and Filters (the table's controls), then Upload and Add, Add at the far
+   right — and the search box gets the full width of its own row. Columns and
+   Filters belong to the filter bar, so they are lifted up beside the head's
+   two buttons (positioned against the page); the head keeps room for them. */
+html[data-app-shell="pwa"] .page:has(> .filterbar > .filterbar__end) { position: relative; }
+html[data-app-shell="pwa"] .page:has(> .filterbar > .filterbar__end) > .page__head { flex-wrap: nowrap; align-items: center; min-height: var(--pwa-tap); }
+html[data-app-shell="pwa"] .page:has(> .filterbar > .filterbar__end) > .page__head > .row { flex: none; margin-left: calc(2 * var(--pwa-tap) + 2 * var(--space-2)); }
+html[data-app-shell="pwa"] .page:has(> .filterbar > .filterbar__end) > .filterbar { position: static; }
+html[data-app-shell="pwa"] .page:has(> .filterbar > .filterbar__end) > .filterbar > .searchbox { margin-right: 0; }
+html[data-app-shell="pwa"] .page:has(> .filterbar > .filterbar__end) > .filterbar > :is(.filterbar__end, .fr-pwa-filtertoggle) { top: var(--pwa-gutter); }
+html[data-app-shell="pwa"] .page:has(> .filterbar > .filterbar__end) > .filterbar > .fr-pwa-filtertoggle { right: calc(var(--pwa-gutter) + 2 * var(--pwa-tap) + 2 * var(--space-2)); }
+html[data-app-shell="pwa"] .page:has(> .filterbar > .filterbar__end) > .filterbar > .filterbar__end { right: calc(var(--pwa-gutter) + 3 * var(--pwa-tap) + 3 * var(--space-2)); }
+/* The Columns menu hangs from the page's right edge, so it stays on screen. */
+html[data-app-shell="pwa"] .page:has(> .filterbar > .filterbar__end) .filterbar__end .exportmenu__panel { right: calc(-3 * var(--pwa-tap) - 3 * var(--space-2)); }
 
 /* Dashboards: Customise, Filters and Export share the heading's row, at the
    right, in that order. The panel and its button row dissolve
@@ -483,6 +514,18 @@ html[data-app-shell="pwa"] .tablewrap .table.fr-pwa-noorder :is(th, td):nth-chil
 html[data-app-shell="pwa"] .tablewrap .table.fr-pwa-noorder th:nth-child(2) { background: var(--surface-paper); z-index: 2; }
 /* It holds a one-word key or code, so it keeps one line at its own width. */
 html[data-app-shell="pwa"] .tablewrap .table.fr-pwa-noorder td:nth-child(2) { white-space: nowrap; }
+
+/* Rows with a ⋮ menu (Contacts): the ⋮ column is dropped, since it sits off
+   the right edge; pressing and holding the name opens the same menu instead
+   (usePwaEnhancements). The name cell does not select text or pop the phone's
+   own menu on a hold, and the row is lit while its menu is open. */
+html[data-app-shell="pwa"] .table :is(th, td).col-rowmenu { display: none; }
+html[data-app-shell="pwa"] .table:has(.rowmenu__btn) tbody td:first-child { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html[data-app-shell="pwa"] .table tr.fr-pwa-pressed > td { background: var(--surface-paper) !important; }
+
+/* Icon-only buttons show their name on a hold, so the phone's own long-press
+   menu and text selection stay out of the way. */
+html[data-app-shell="pwa"] :is(.fr-pwa-filtertoggle, .fr-pwa__home, .bell__button, .newsrail__nav) { -webkit-touch-callout: none; user-select: none; }
 
 /* ---------- explorer ----------
    The company suggestions and the people found are short lists, not wide

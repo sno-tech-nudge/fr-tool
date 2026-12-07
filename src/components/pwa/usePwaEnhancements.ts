@@ -7,19 +7,21 @@ import { useEffect } from 'react'
  * reads the DOM they render and adds classes/attributes the phone CSS keys on.
  *
  * 1. Long-named buttons with an icon show only the icon; pressing and holding
- *    one shows its name.
+ *    any icon-only button shows its name.
  * 2. Filter bars fold behind a Filters button; the search box stays out.
+ * 3. Rows with a ⋮ menu open it on a press and hold of the name.
  */
 
 /** Labels longer than this many characters fold to their icon. */
 const LONG_LABEL = 10
 /**
  * Buttons that are always an icon on a phone, whatever the length of the name:
- * Customise anywhere, and Deals' "Add deal" in the page header (the empty-state
- * button of the same name keeps its text).
+ * Customise and Columns anywhere, and every "Add …" button in a page header
+ * (Add deal, Add grant) — a plus, like Add contact and Add company. An
+ * empty-state button of the same name keeps its text.
  */
 function alwaysIcon(b: HTMLElement, label: string) {
-  return label === 'Customise' || (label === 'Add deal' && !!b.closest('.page__head'))
+  return label === 'Customise' || label === 'Columns' || (/^Add /.test(label) && !!b.closest('.page__head'))
 }
 const ICON_CLASS = 'fr-pwa-iconbtn'
 const TOGGLE_CLASS = 'fr-pwa-filtertoggle'
@@ -148,8 +150,17 @@ function markOrderTables() {
 export function usePwaEnhancements() {
   useEffect(() => {
     let frame = 0
+    // The row whose menu was opened by a hold; lit while its menu is open.
+    let pressedRow: HTMLElement | null = null
+    const syncPressed = () => {
+      if (pressedRow && !document.querySelector('.rowmenu__panel')) {
+        pressedRow.classList.remove('fr-pwa-pressed')
+        pressedRow = null
+      }
+    }
     const run = () => {
       frame = 0
+      syncPressed()
       foldButtons()
       wireFilterBars()
       markWideDetails()
@@ -159,13 +170,58 @@ export function usePwaEnhancements() {
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(run) }
     run()
-    const observer = new MutationObserver(schedule)
+    const observer = new MutationObserver(() => { syncPressed(); schedule() })
     observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] })
 
-    /* ---------- press and hold shows a folded button's name ---------- */
+    /* ---------- press and hold ----------
+       On a button that shows only an icon: shows its name.
+       On the name cell of a row that has a ⋮ menu (Contacts): opens that menu,
+       since the ⋮ column is hidden on a phone. A plain tap still opens the row. */
     let timer = 0
     let tip: HTMLDivElement | null = null
     let swallowClick = false
+    let held = false
+
+    /** A button or link with a name but no visible text: an icon on its own. */
+    const iconOnly = (el: Element | null): HTMLElement | null => {
+      const b = el?.closest?.('button, a') as HTMLElement | null
+      if (!b || !b.closest('.fr-pwa')) return null
+      if (b.classList.contains(ICON_CLASS)) return b
+      const name = b.getAttribute('aria-label')
+      return name && !(b.textContent ?? '').trim() ? b : null
+    }
+    /** The name cell of a row with a ⋮ menu, and that menu's button. */
+    const menuCell = (el: Element | null) => {
+      const td = el?.closest?.('.fr-pwa__main .table tbody td:first-child') as HTMLElement | null
+      const btn = td?.parentElement?.querySelector<HTMLButtonElement>('.rowmenu__btn') ?? null
+      return td && btn ? { td, btn } : null
+    }
+    const unpress = () => { pressedRow?.classList.remove('fr-pwa-pressed'); pressedRow = null }
+
+    const openRowMenu = (td: HTMLElement, btn: HTMLButtonElement, x: number) => {
+      btn.click() // the menu opens itself, placed against its hidden button...
+      const row = td.parentElement as HTMLElement
+      unpress()
+      row.classList.add('fr-pwa-pressed')
+      pressedRow = row
+      // ...then is moved next to the finger, inside the screen. The click is
+      // handled synchronously, so the menu is already on the page here.
+      const place = () => {
+        const panel = document.querySelector<HTMLElement>('.rowmenu__panel')
+        if (!panel) return false
+        const r = td.getBoundingClientRect()
+        const w = panel.offsetWidth
+        const h = panel.offsetHeight
+        const left = Math.min(Math.max(8, x - w / 2), window.innerWidth - w - 8)
+        const below = r.bottom + 4
+        const top = below + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 4) : below
+        panel.style.right = 'auto'
+        panel.style.left = `${left}px`
+        panel.style.top = `${top}px`
+        return true
+      }
+      if (!place()) window.setTimeout(() => { if (!place()) unpress() }, 0)
+    }
 
     const hideTip = () => { tip?.remove(); tip = null }
     const showTip = (b: HTMLElement) => {
@@ -184,18 +240,32 @@ export function usePwaEnhancements() {
     }
 
     const onStart = (e: TouchEvent) => {
-      const b = (e.target as Element | null)?.closest?.(`.${ICON_CLASS}`) as HTMLElement | null
+      const target = e.target as Element | null
       window.clearTimeout(timer)
       swallowClick = false
-      if (!b) return
-      timer = window.setTimeout(() => { swallowClick = true; showTip(b) }, HOLD_MS)
+      held = false
+      const b = iconOnly(target)
+      const cell = b ? null : menuCell(target)
+      if (!b && !cell) return
+      const x = e.touches[0]?.clientX ?? 0
+      timer = window.setTimeout(() => {
+        held = true
+        if (b) { swallowClick = true; showTip(b) } else if (cell) openRowMenu(cell.td, cell.btn, x)
+        swallowClick = true
+      }, HOLD_MS)
     }
-    const onEnd = () => {
+    const onEnd = (e: TouchEvent) => {
       window.clearTimeout(timer)
       if (tip) window.setTimeout(hideTip, 1200)
+      // A hold is not also a tap: no click, so the row does not open and the
+      // menu that just opened is not closed by the finger lifting.
+      if (held && e.cancelable) e.preventDefault()
+      // With the lift cancelled no click follows, so stop waiting for one:
+      // the next real tap (a menu choice) must go through.
+      if (held) window.setTimeout(() => { swallowClick = false }, 350)
+      held = false
     }
     const onMove = () => window.clearTimeout(timer)
-    // A hold that showed the name is not also a tap.
     const onClick = (e: MouseEvent) => {
       if (!swallowClick) return
       swallowClick = false
@@ -203,7 +273,8 @@ export function usePwaEnhancements() {
       e.stopPropagation()
     }
     const onMenu = (e: Event) => {
-      if ((e.target as Element | null)?.closest?.(`.${ICON_CLASS}`)) e.preventDefault()
+      const t = e.target as Element | null
+      if (iconOnly(t) || menuCell(t)) e.preventDefault()
     }
 
     document.addEventListener('touchstart', onStart, { passive: true })
@@ -218,6 +289,7 @@ export function usePwaEnhancements() {
       observer.disconnect()
       window.clearTimeout(timer)
       hideTip()
+      unpress()
       document.removeEventListener('touchstart', onStart)
       document.removeEventListener('touchend', onEnd)
       document.removeEventListener('touchcancel', onEnd)
