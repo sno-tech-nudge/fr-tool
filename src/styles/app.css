@@ -1529,6 +1529,58 @@ button.celllink {
   cursor: pointer;
 }
 button.celllink:hover { text-decoration: underline; }
+/* Long cell text on one line with "…"; the full text shows on hover (title).
+   Laptop only: the phone shell lays tables out its own way. */
+html:not([data-app-shell="pwa"]) .cellclip {
+  display: block; max-width: 240px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.celltags .badge + .badge { margin-left: 4px; }
+
+/* ---------- contacts: columns button, row ⋮ menu, tags ---------- */
+.filterbar__end { margin-left: auto; align-self: flex-end; }
+.col-rowmenu { width: 1%; white-space: nowrap; padding-left: 0; padding-right: var(--space-2); }
+/* Laptop: the ⋮ stays in view at the right edge while the table scrolls sideways. */
+html:not([data-app-shell="pwa"]) .table .col-rowmenu {
+  position: sticky; right: 0; z-index: 1; background: var(--surface-card);
+}
+html:not([data-app-shell="pwa"]) .table th.col-rowmenu { background: var(--surface-paper); }
+.rowmenu__btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm);
+  background: none; color: var(--text-muted); cursor: pointer;
+}
+.rowmenu__btn:hover, .rowmenu__btn[aria-expanded='true'] { background: var(--surface-paper); color: var(--text); }
+.rowmenu__panel { position: fixed; z-index: 160; }
+a.exportmenu__item { text-decoration: none; }
+.exportmenu__item:disabled { color: var(--text-faint); cursor: not-allowed; background: none; }
+.rowmenu__danger { color: var(--rag-red); }
+.tagsfield {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  min-height: 40px; padding: 6px 8px;
+  border: var(--border-width) solid var(--border); border-radius: var(--radius-sm); background: var(--surface-card);
+}
+.tagsfield:focus-within { box-shadow: var(--shadow-focus); border-color: var(--brown-500); }
+/* The typing area inside the box: no border or focus ring of its own (the
+   box above shows the one ring), beating the global input styles. */
+.tagsfield .tagsfield__input,
+.tagsfield .tagsfield__input:focus,
+.tagsfield .tagsfield__input:focus-visible {
+  flex: 1 1 120px; min-width: 80px; height: auto; padding: 2px 0;
+  border: 0; outline: none; box-shadow: none; background: transparent;
+  appearance: none;
+  font-family: var(--font-sans); font-size: var(--text-sm); color: var(--text);
+}
+.tagchip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px;
+  border: var(--border-width) solid var(--border); border-radius: 999px;
+  font-size: var(--text-xs); color: var(--text);
+}
+.tagchip button {
+  display: inline-flex; border: 0; background: none; padding: 2px; border-radius: 999px;
+  color: var(--text-muted); cursor: pointer;
+}
+.tagchip button:hover { background: var(--surface-paper); color: var(--text); }
 
 /* ---------- compliance period cards: compact ---------- */
 .card.pcard { padding: var(--space-3) var(--space-4); gap: var(--space-2); }

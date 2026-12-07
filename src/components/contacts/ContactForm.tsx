@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import {
@@ -10,6 +10,7 @@ import { OrganisationPicker } from '../organisations/OrganisationPicker'
 import { DocumentLink } from '../DocumentLink'
 import { DictationTextarea } from '../DictationTextarea'
 import { notifyMentions, useFrPeople } from '../../lib/mentions'
+import { TagsField, cleanTags, useContactTags } from './TagsField'
 
 export type Contact = {
   id: string
@@ -30,6 +31,8 @@ export type Contact = {
   personal_notes: string | null
   notes: string | null
   card_image_path: string | null
+  location?: string | null
+  tags?: string[] | null
 }
 
 /** What a scanned card can fill in before the person checks it. */
@@ -47,6 +50,7 @@ const EMPTY = {
   organisation_id: '', full_name: '', designation: '', seniority: '', email: '', phone: '',
   linkedin_url: '', is_primary: false, is_individual_donor: false,
   relationship_owner_user_id: '', relationship_owner_name: '', confidential: false, birthday: '', personal_notes: '', notes: '',
+  location: '', tags: [] as string[],
 }
 type Draft = typeof EMPTY
 
@@ -82,6 +86,8 @@ function toDraft(
     birthday: c.birthday ?? '',
     personal_notes: c.personal_notes ?? '',
     notes: c.notes ?? '',
+    location: c.location ?? '',
+    tags: c.tags ?? [],
   }
 }
 
@@ -91,7 +97,7 @@ function toDraft(
  */
 export function ContactForm({
   open, contact, lockedOrganisationId = null, prefill = null, cardImagePath = null,
-  onClose, onSaved, onDeleted,
+  onClose, onSaved, onDeleted, focusNotes = false,
 }: {
   open: boolean
   contact: Contact | null
@@ -103,14 +109,32 @@ export function ContactForm({
   onClose: () => void
   onSaved: (contact: Contact, isNew: boolean) => void
   onDeleted?: (id: string) => void
+  /** Open with the cursor in Notes (the row menu's "Add note"). */
+  focusNotes?: boolean
 }) {
   const toast = useToast()
   const access = useAccess()
   const people = useFrPeople()
+  const tagSuggestions = useContactTags()
 
   const [draft, setDraft] = useState<Draft>(EMPTY)
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const notesRef = useRef<HTMLDivElement>(null)
+
+  // "Add note": once the drawer has slid in, scroll to Notes and put the
+  // cursor at the end, ready to type.
+  useEffect(() => {
+    if (!open || !focusNotes) return
+    const t = setTimeout(() => {
+      const box = notesRef.current?.querySelector('textarea')
+      if (!box) return
+      box.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      box.focus()
+      box.setSelectionRange(box.value.length, box.value.length)
+    }, 300)
+    return () => clearTimeout(t)
+  }, [open, focusNotes, contact])
 
   useEffect(() => {
     if (open) setDraft(toDraft(contact, lockedOrganisationId, access.employeeId, prefill, access.employeeName))
@@ -146,6 +170,8 @@ export function ContactForm({
       birthday: draft.birthday || null,
       personal_notes: draft.personal_notes.trim() || null,
       notes: draft.notes.trim() || null,
+      location: draft.location.trim() || null,
+      tags: cleanTags(draft.tags),
       updated_by: access.employeeId,
     }
 
@@ -284,11 +310,22 @@ export function ContactForm({
             </div>
           </div>
 
-          <Input
-            label="LinkedIn URL"
-            value={draft.linkedin_url}
-            onChange={(e) => set('linkedin_url', e.currentTarget.value)}
-          />
+          <div className="row" style={{ gap: 'var(--space-4)', alignItems: 'flex-start' }}>
+            <div className="grow">
+              <Input
+                label="LinkedIn URL"
+                value={draft.linkedin_url}
+                onChange={(e) => set('linkedin_url', e.currentTarget.value)}
+              />
+            </div>
+            <div className="grow">
+              <Input
+                label="Location"
+                value={draft.location}
+                onChange={(e) => set('location', e.currentTarget.value)}
+              />
+            </div>
+          </div>
 
           <div className="row" style={{ gap: 'var(--space-4)', alignItems: 'flex-start' }}>
             <div className="grow">
@@ -308,23 +345,16 @@ export function ContactForm({
             </div>
           </div>
 
-          <DictationTextarea
-            mentions
-            label="Cultivation notes"
-            value={draft.personal_notes}
-            onChange={(v) => set('personal_notes', v)}
-          />
-          <DictationTextarea label="Notes" mentions value={draft.notes} onChange={(v) => set('notes', v)} />
+          <TagsField label="Tags" value={draft.tags} onChange={(v) => set('tags', v)} suggestions={tagSuggestions} />
+
+          <div ref={notesRef}>
+            <DictationTextarea label="Notes" mentions value={draft.notes} onChange={(v) => set('notes', v)} />
+          </div>
 
           <Checkbox
             label="Primary contact for this company"
             checked={draft.is_primary}
             onChange={(v) => set('is_primary', v)}
-          />
-          <Checkbox
-            label="Individual donor"
-            checked={draft.is_individual_donor}
-            onChange={(v) => set('is_individual_donor', v)}
           />
           <Checkbox
             label="Confidential"

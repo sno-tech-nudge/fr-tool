@@ -3,7 +3,7 @@ import { Link, createFileRoute, useRouterState } from '@tanstack/react-router'
 import { ImageUp, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
-  Badge, Button, EmptyState, Pagination, SearchInput, Select, TableSkeleton,
+  Badge, Button, ConfirmDialog, EmptyState, Pagination, SearchInput, Select, TableSkeleton, useToast,
 } from '../components/ui'
 import { ContactForm, type Contact, type ContactPrefill } from '../components/contacts/ContactForm'
 import { ContactScanDrawer } from '../components/contacts/ContactScanDrawer'
@@ -13,6 +13,11 @@ import { useUrlFilters } from '../hooks/useUrlFilters'
 import { sanitizeSearch } from '../lib/query'
 import { restoreFilters, useRememberFilters } from '../lib/rememberedFilters'
 import { SearchSelect } from '../components/SearchSelect'
+import { CustomiseMenu } from '../components/reports/CustomiseMenu'
+import { useDashboardPrefs } from '../hooks/useDashboardPrefs'
+import { useAccess } from '../lib/accessContext'
+import { ContactRowMenu, type RowAction } from '../components/contacts/ContactRowMenu'
+import { ContactQuickEdit } from '../components/contacts/ContactQuickEdit'
 
 export const Route = createFileRoute('/_app/contacts')({
   beforeLoad: (opts) => restoreFilters('contacts', '/contacts', opts, ['contact']),
@@ -20,7 +25,24 @@ export const Route = createFileRoute('/_app/contacts')({
 })
 
 const PAGE_SIZE = 50
-const DEFAULTS = { q: '', seniority: '', individual: '', owner: '', page: '1' }
+const DEFAULTS = { q: '', seniority: '', owner: '', page: '1' }
+
+/** Columns a person can show or hide; Name is always shown. */
+const COLUMNS = [
+  { key: 'company', label: 'Company' },
+  { key: 'designation', label: 'Designation' },
+  { key: 'seniority', label: 'Seniority' },
+  { key: 'email', label: 'Email' },
+  { key: 'phone', label: 'Phone' },
+  { key: 'linkedin', label: 'LinkedIn' },
+  { key: 'location', label: 'Location' },
+  { key: 'owner', label: 'Relationship owner' },
+  { key: 'tags', label: 'Tags' },
+]
+const HIDDEN_BY_DEFAULT = ['phone', 'linkedin', 'location', 'owner', 'tags']
+
+/** A LinkedIn address typed without https:// still opens. */
+const withScheme = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u}`)
 
 type ContactRow = Contact & {
   fr_organisations: { id: string; name: string } | null
@@ -69,6 +91,14 @@ function ContactsPage() {
   const [editing, setEditing] = useState<Contact | null>(null)
   const [prefill, setPrefill] = useState<ContactPrefill | null>(null)
   const [cardPath, setCardPath] = useState<string | null>(null)
+  const toast = useToast()
+  const access = useAccess()
+  const cols = useDashboardPrefs('contacts_columns', HIDDEN_BY_DEFAULT)
+  const show = cols.shown
+  const [quick, setQuick] = useState<{ contact: ContactRow; mode: 'owner' | 'tags' } | null>(null)
+  const [deleting, setDeleting] = useState<ContactRow | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [focusNotes, setFocusNotes] = useState(false)
 
   const page = Math.max(1, Number(filters.page) || 1)
 
@@ -87,7 +117,6 @@ function ContactsPage() {
       q = q.or(`full_name.ilike.%${s}%,email.ilike.%${s}%`)
     }
     if (filters.seniority) q = q.eq('seniority', filters.seniority)
-    if (filters.individual === 'yes') q = q.eq('is_individual_donor', true)
     if (filters.owner) q = q.eq('relationship_owner_name', filters.owner)
 
     const { data, error: err, count } = await q
@@ -97,7 +126,32 @@ function ContactsPage() {
     if (err) { setError(err.message); setRows([]); return }
     setRows((data ?? []) as unknown as ContactRow[])
     setTotal(count ?? 0)
-  }, [filters.q, filters.seniority, filters.individual, filters.owner, page])
+  }, [filters.q, filters.seniority, filters.owner, page])
+
+  function onRowAction(c: ContactRow, action: RowAction) {
+    if (action === 'delete') setDeleting(c)
+    else if (action === 'notes') { setEditing(c); setPrefill(null); setCardPath(null); setFocusNotes(true); setFormOpen(true) }
+    else setQuick({ contact: c, mode: action })
+  }
+
+  /** A saved contact replaces its row; the company link stays. */
+  function replaceRow(saved: Contact) {
+    setRows((list) => (list ?? []).map((r) => (r.id === saved.id ? { ...r, ...saved } : r)))
+  }
+
+  async function confirmDelete() {
+    if (!deleting) return
+    setDeleteBusy(true)
+    const { error: err } = await supabase.from('fr_contacts')
+      .update({ deleted_at: new Date().toISOString(), updated_by: access.employeeId })
+      .eq('id', deleting.id).select().single()
+    setDeleteBusy(false)
+    if (err) { toast.error(err.message); return }
+    setRows((list) => (list ?? []).filter((r) => r.id !== deleting.id))
+    setTotal((t) => Math.max(0, t - 1))
+    toast.success('Contact deleted.')
+    setDeleting(null)
+  }
 
   useEffect(() => { void load() }, [load])
 
@@ -131,6 +185,7 @@ function ContactsPage() {
 
   function closeForm() {
     setFormOpen(false)
+    setFocusNotes(false)
     setPrefill(null)
     setCardPath(null)
   }
@@ -178,10 +233,6 @@ function ContactsPage() {
           <option value="">All</option>
           {SENIORITIES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Select>
-        <Select label="Type" value={filters.individual} onChange={(e) => setFilter('individual', e.currentTarget.value)}>
-          <option value="">Everyone</option>
-          <option value="yes">Individual donors</option>
-        </Select>
         <SearchSelect
           label="Relationship owner"
           width={200}
@@ -189,6 +240,15 @@ function ContactsPage() {
           options={[{ value: '', label: 'Anyone' }, ...ownerNames.map((n) => ({ value: n, label: n }))]}
           onChange={(v) => setFilter('owner', v)}
         />
+        <div className="filterbar__end">
+          <CustomiseMenu
+            label="Columns"
+            widgets={COLUMNS}
+            hidden={cols.prefs.hidden}
+            onChange={cols.setHidden}
+            onReset={cols.reset}
+          />
+        </div>
       </div>
 
       {error ? (
@@ -216,10 +276,16 @@ function ContactsPage() {
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th style={{ width: '220px' }}>Company</th>
-                  <th>Designation</th>
-                  <th style={{ width: '160px' }}>Seniority</th>
-                  <th style={{ width: '220px' }}>Email</th>
+                  {show('company') ? <th style={{ width: '220px' }}>Company</th> : null}
+                  {show('designation') ? <th>Designation</th> : null}
+                  {show('seniority') ? <th style={{ width: '160px' }}>Seniority</th> : null}
+                  {show('email') ? <th style={{ width: '220px' }}>Email</th> : null}
+                  {show('phone') ? <th>Phone</th> : null}
+                  {show('linkedin') ? <th>LinkedIn</th> : null}
+                  {show('location') ? <th>Location</th> : null}
+                  {show('owner') ? <th>Relationship owner</th> : null}
+                  {show('tags') ? <th>Tags</th> : null}
+                  <th className="col-rowmenu" aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
@@ -227,14 +293,13 @@ function ContactsPage() {
                   <tr
                     key={c.id}
                     className="is-clickable"
-                    onClick={() => { setEditing(c); setFormOpen(true) }}
+                    onClick={() => { setEditing(c); setFocusNotes(false); setFormOpen(true) }}
                   >
                     <td>
                       {c.full_name}
                       {c.is_primary ? <> <Badge tone="brown">Primary</Badge></> : null}
-                      {c.is_individual_donor ? <> <Badge tone="outline">Individual</Badge></> : null}
                     </td>
-                    <td>
+                    {show('company') ? <td>
                       {c.fr_organisations ? (
                         <Link
                           to="/organisations/$id"
@@ -245,10 +310,32 @@ function ContactsPage() {
                           {c.fr_organisations.name}
                         </Link>
                       ) : <span className="faint">—</span>}
+                    </td> : null}
+                    {show('designation') ? <td className="muted">
+                      {c.designation
+                        ? <span className="cellclip" title={c.designation}>{c.designation}</span>
+                        : '—'}
+                    </td> : null}
+                    {show('seniority') ? <td>{labelOf(SENIORITIES, c.seniority)}</td> : null}
+                    {show('email') ? <td className="muted">{c.email ?? '—'}</td> : null}
+                    {show('phone') ? <td className="muted">{c.phone ?? '—'}</td> : null}
+                    {show('linkedin') ? <td>
+                      {c.linkedin_url
+                        ? <a href={withScheme(c.linkedin_url)} target="_blank" rel="noopener noreferrer" className="celllink" onClick={(e) => e.stopPropagation()}>Profile</a>
+                        : <span className="faint">—</span>}
+                    </td> : null}
+                    {show('location') ? <td className="muted">{c.location || '—'}</td> : null}
+                    {show('owner') ? <td className="muted">{c.relationship_owner_name || '—'}</td> : null}
+                    {show('tags') ? <td>
+                      {c.tags?.length
+                        ? <span className="cellclip celltags" title={c.tags.join(', ')}>
+                            {c.tags.map((t) => <Badge key={t} tone="outline">{t}</Badge>)}
+                          </span>
+                        : <span className="faint">—</span>}
+                    </td> : null}
+                    <td className="col-rowmenu" onClick={(e) => e.stopPropagation()}>
+                      <ContactRowMenu name={c.full_name} email={c.email} onAction={(a) => onRowAction(c, a)} />
                     </td>
-                    <td className="muted">{c.designation ?? '—'}</td>
-                    <td>{labelOf(SENIORITIES, c.seniority)}</td>
-                    <td className="muted">{c.email ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -276,8 +363,28 @@ function ContactsPage() {
         prefill={prefill}
         cardImagePath={cardPath}
         onClose={closeForm}
+        focusNotes={focusNotes}
         onSaved={() => void load()}
         onDeleted={() => void load()}
+      />
+
+      <ContactQuickEdit
+        contact={quick?.contact ?? null}
+        mode={quick?.mode ?? null}
+        ownerNames={ownerNames}
+        onClose={() => setQuick(null)}
+        onSaved={replaceRow}
+      />
+
+      <ConfirmDialog
+        open={!!deleting}
+        title={`Delete ${deleting?.full_name ?? 'this contact'}?`}
+        body="It is a soft delete — the row is kept and can be restored with SQL."
+        confirmLabel="Delete"
+        destructive
+        busy={deleteBusy}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleting(null)}
       />
     </div>
   )

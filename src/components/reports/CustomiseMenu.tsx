@@ -6,12 +6,14 @@ export type Widget = { key: string; label: string }
 
 /** Tick boxes for every chart and table a dashboard has. */
 export function CustomiseMenu({
-  widgets, hidden, onChange, onReset,
+  widgets, hidden, onChange, onReset, label = 'Customise',
 }: {
   widgets: Widget[]
   hidden: string[]
   onChange: (hidden: string[]) => void
   onReset: () => void
+  /** The button's text, e.g. "Columns" on a list page. */
+  label?: string
 }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -34,7 +36,7 @@ export function CustomiseMenu({
   return (
     <div className="exportmenu" ref={box} data-export-skip>
       <Button variant="secondary" size="sm" iconLeft={<LayoutGrid size={14} />} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        Customise
+        {label}
       </Button>
       {open ? (
         <div className="exportmenu__panel customise__panel">
