@@ -125,6 +125,16 @@ function unsplit(t: Element) {
   t.removeAttribute(SPLIT_ATTR)
 }
 
+/** Explorer's people table (Name, Role, LinkedIn, Found in) is laid out as stacked rows on a phone. */
+const PEOPLE_CLASS = 'fr-pwa-people'
+function markExplorerTables() {
+  document.querySelectorAll<HTMLTableElement>('.fr-pwa__main .tablewrap > .table').forEach((t) => {
+    const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent?.trim()).join('|')
+    const people = heads === 'Name|Role|LinkedIn|Found in'
+    if (t.classList.contains(PEOPLE_CLASS) !== people) t.classList.toggle(PEOPLE_CLASS, people)
+  })
+}
+
 /** Configuration lists lead with an Order number; on a phone it is dropped. */
 const NOORDER_CLASS = 'fr-pwa-noorder'
 function markOrderTables() {
@@ -145,6 +155,7 @@ export function usePwaEnhancements() {
       markWideDetails()
       markOrderTables()
       splitAxisLabels()
+      markExplorerTables()
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(run) }
     run()
@@ -219,6 +230,7 @@ export function usePwaEnhancements() {
       document.querySelectorAll(`.${WIDE_CLASS}`).forEach((r) => r.classList.remove(WIDE_CLASS))
       document.querySelectorAll(`.${NOORDER_CLASS}`).forEach((t) => t.classList.remove(NOORDER_CLASS))
       document.querySelectorAll(`[${SPLIT_ATTR}]`).forEach(unsplit)
+      document.querySelectorAll(`.${PEOPLE_CLASS}`).forEach((t) => t.classList.remove(PEOPLE_CLASS))
     }
   }, [])
 }

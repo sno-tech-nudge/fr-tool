@@ -483,3 +483,58 @@ html[data-app-shell="pwa"] .tablewrap .table.fr-pwa-noorder :is(th, td):nth-chil
 html[data-app-shell="pwa"] .tablewrap .table.fr-pwa-noorder th:nth-child(2) { background: var(--surface-paper); z-index: 2; }
 /* It holds a one-word key or code, so it keeps one line at its own width. */
 html[data-app-shell="pwa"] .tablewrap .table.fr-pwa-noorder td:nth-child(2) { white-space: nowrap; }
+
+/* ---------- explorer ----------
+   The company suggestions and the people found are short lists, not wide
+   tables: each row is stacked so every field is on screen without swiping.
+   Suggestions: the name, then what it is and the site. People: the name with
+   the LinkedIn search at the right, then the role, then where it was found. */
+html[data-app-shell="pwa"] :is(.card > .searchbox + .tablewrap, .tablewrap:has(> .table.fr-pwa-people)) {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+html[data-app-shell="pwa"] :is(.card > .searchbox + .tablewrap, .tablewrap:has(> .table.fr-pwa-people)) :is(table, tbody) { display: block; width: 100%; }
+html[data-app-shell="pwa"] :is(.card > .searchbox + .tablewrap, .tablewrap:has(> .table.fr-pwa-people)) tr {
+  padding: var(--space-3) 0;
+  border-top: var(--border-width) solid var(--border);
+}
+html[data-app-shell="pwa"] :is(.card > .searchbox + .tablewrap, .tablewrap:has(> .table.fr-pwa-people)) td {
+  display: block;
+  position: static !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  width: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+html[data-app-shell="pwa"] .card > .searchbox + .tablewrap tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-3); }
+html[data-app-shell="pwa"] .card > .searchbox + .tablewrap td:first-child { flex: 1 1 100%; }
+html[data-app-shell="pwa"] .card > .searchbox + .tablewrap td:first-child .celllink { font-weight: var(--weight-medium); text-align: left; }
+html[data-app-shell="pwa"] .card > .searchbox + .tablewrap td:not(:first-child) { flex: 0 1 auto; }
+
+html[data-app-shell="pwa"] .table.fr-pwa-people thead { display: none; }
+html[data-app-shell="pwa"] .table.fr-pwa-people tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-3); }
+html[data-app-shell="pwa"] .table.fr-pwa-people td:nth-child(1) { grid-column: 1; grid-row: 1; }
+html[data-app-shell="pwa"] .table.fr-pwa-people td:nth-child(3) { grid-column: 2; grid-row: 1; justify-self: end; }
+html[data-app-shell="pwa"] .table.fr-pwa-people td:nth-child(3) a::before { content: 'LinkedIn '; }
+html[data-app-shell="pwa"] .table.fr-pwa-people td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+html[data-app-shell="pwa"] .table.fr-pwa-people td:nth-child(4) { grid-column: 1 / -1; grid-row: 3; }
+html[data-app-shell="pwa"] .table.fr-pwa-people tr:first-child { border-top: 0; }
+
+/* The picked company's header: the name with Refresh at the right, then the
+   site and the date each on a line of their own. */
+html[data-app-shell="pwa"] .card.stack > div[style*="baseline"] {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-3) !important;
+}
+html[data-app-shell="pwa"] .card.stack > div[style*="baseline"] > [role="heading"] { grid-column: 1; grid-row: 1; overflow-wrap: anywhere; }
+html[data-app-shell="pwa"] .card.stack > div[style*="baseline"] > .btn { grid-column: 2; grid-row: 1; }
+html[data-app-shell="pwa"] .card.stack > div[style*="baseline"] > :is(a, span) { grid-column: 1 / -1; margin-left: 0 !important; min-width: 0; overflow-wrap: anywhere; }

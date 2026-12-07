@@ -1,5 +1,5 @@
 import {
-  Building2, Contact, FileChartColumn, Home, KanbanSquare, LineChart, Settings, Wallet, type LucideIcon,
+  Building2, Contact, FileChartColumn, Home, KanbanSquare, LineChart, Settings, Sparkles, Wallet, type LucideIcon,
 } from 'lucide-react'
 
 /**
@@ -29,6 +29,7 @@ export const NAV: NavItem[] = [
   { to: '/contacts', label: 'Contacts', icon: Contact, module: 'fundraising' },
   { to: '/dashboards', label: 'Dashboards', icon: LineChart, module: 'fundraising' },
   { to: '/reports', label: 'Reports', icon: FileChartColumn, module: 'fundraising', superAdminOnly: true },
+  { to: '/explorer', label: 'Explorer', icon: Sparkles, module: 'fundraising', superAdminOnly: true },
   { to: '/admin', label: 'Configuration', icon: Settings, module: 'fundraising', managerOnly: true },
 ]
 
