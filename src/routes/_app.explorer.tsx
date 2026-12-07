@@ -1,13 +1,13 @@
 // Explorer (TEST — removable, see sql/phase6/explorer_drop.sql)
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
-import { ExternalLink, RefreshCw } from 'lucide-react'
+import { Link, createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
+import { ArrowLeft, ExternalLink, RefreshCw, X } from 'lucide-react'
 import { useAccess } from '../lib/accessContext'
 import { Badge, Button, DetailList, EmptyState, SearchInput, Skeleton, TableSkeleton, useToast } from '../components/ui'
 import { formatDate } from '../lib/format'
 import {
-  linkedinSearch, searchOwn, searchWikidata, siteLabel, streamPeople,
-  type Candidate, type ExplorerFacts, type ExplorerPerson,
+  linkedinSearch, recentLookups, searchOwn, searchWikidata, siteLabel, streamPeople,
+  type Candidate, type ExplorerFacts, type ExplorerPerson, type RecentLookup,
 } from '../lib/explorer'
 
 export const Route = createFileRoute('/_app/explorer')({ component: Explorer })
@@ -17,6 +17,20 @@ type LooseNavigate = (o: { to: string; search: (p: Record<string, unknown>) => R
 type Status = 'idle' | 'searching' | 'done' | 'error'
 
 const ext = { target: '_blank', rel: 'noopener noreferrer' } as const
+/** Companies shown under the search box; the rest are in All history. */
+const RECENT = 10
+
+/** One saved search: the whole row opens it. */
+function HistoryRow({ r, onOpen }: { r: RecentLookup; onOpen: () => void }) {
+  return (
+    <button type="button" className="recentlist__row" onClick={onOpen}>
+      <span className="recentlist__name">{r.name}</span>
+      <span className="muted tn-num">
+        {r.people} {r.people === 1 ? 'person' : 'people'} · {formatDate(r.searchedAt)}
+      </span>
+    </button>
+  )
+}
 
 function Explorer() {
   const access = useAccess()
@@ -51,8 +65,25 @@ function ExplorerPage() {
   const [searchedAt, setSearchedAt] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const running = useRef<AbortController | null>(null)
+  const [recent, setRecent] = useState<RecentLookup[] | null>(null)
+  const [history, setHistory] = useState<RecentLookup[] | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
 
   const typing = text.trim().length >= 2 && text.trim() !== picked?.name
+
+  // Leaving a company (Back, or the Explorer link in the menu) empties the
+  // search box, so the page returns to the box and the recent searches.
+  useEffect(() => {
+    if (!picked) setText('')
+  }, [picked?.name])
+
+  // ---- companies already searched, shown while nothing is picked ----
+  useEffect(() => {
+    if (picked) return
+    let active = true
+    void recentLookups(RECENT + 1).then((r) => { if (active) setRecent(r) })
+    return () => { active = false }
+  }, [picked])
 
   // ---- suggestions while typing ----
   useEffect(() => {
@@ -172,8 +203,34 @@ function ExplorerPage() {
         ) : null}
       </section>
 
+      {!picked && !typing && recent?.length ? (
+        <section className="card stack">
+          <div className="recentlist__head">
+            <div className="tn-micro">Recent searches</div>
+            {recent.length > RECENT ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setHistoryOpen(true)
+                  void recentLookups(1000).then(setHistory)
+                }}
+              >
+                All history
+              </Button>
+            ) : null}
+          </div>
+          <div className="recentlist">
+            {recent.slice(0, RECENT).map((r) => <HistoryRow key={r.key} r={r} onOpen={() => pick(r)} />)}
+          </div>
+        </section>
+      ) : null}
+
       {picked && !typing ? (
         <section className="card stack">
+          <Link to="/explorer" className="backlink" style={{ alignSelf: 'flex-start' }}>
+            <ArrowLeft size={14} /> Back
+          </Link>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
             <div role="heading" aria-level={2} style={{ fontSize: '1.15rem', fontWeight: 500, color: 'var(--text)' }}>
               {picked.name}
@@ -234,6 +291,31 @@ function ExplorerPage() {
             </div>
           )}
         </section>
+      ) : null}
+
+      {historyOpen ? (
+        <div className="scrim" role="presentation" onClick={() => setHistoryOpen(false)}>
+          <div
+            className="dialog dialog--tall"
+            role="dialog"
+            aria-modal="true"
+            aria-label="All history"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => { if (e.key === 'Escape') setHistoryOpen(false) }}
+          >
+            <div className="recentlist__head">
+              <p className="dialog__title" style={{ margin: 0 }}>All history</p>
+              <Button variant="ghost" size="sm" aria-label="Close" autoFocus onClick={() => setHistoryOpen(false)}>
+                <X size={16} />
+              </Button>
+            </div>
+            <div className="recentlist recentlist--scroll">
+              {history === null ? <TableSkeleton rows={6} cols={2} /> : history.map((r) => (
+                <HistoryRow key={r.key} r={r} onOpen={() => { setHistoryOpen(false); pick(r) }} />
+              ))}
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   )

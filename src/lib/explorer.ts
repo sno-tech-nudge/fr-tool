@@ -175,6 +175,57 @@ export async function streamPeople(
   emit(buf)
 }
 
+export type RecentLookup = {
+  key: string
+  name: string
+  website: string | null
+  description: string | null
+  wikidataId: string | null
+  people: number
+  searchedAt: string
+}
+
+/**
+ * Companies already searched whose saved result is still fresh (30 days),
+ * newest first, one per company. Opening one reads the saved result, so it
+ * is instant and does not use a search.
+ */
+export async function recentLookups(limit = 10): Promise<RecentLookup[]> {
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString()
+  const { data } = await supabase.from('fr_explorer_lookups')
+    .select('query_key, company, result, created_at')
+    .like('query_key', 'v2|%')
+    .gte('created_at', since)
+    .order('created_at', { ascending: false })
+    .limit(1000)
+  const seen = new Set<string>()
+  const out: RecentLookup[] = []
+  for (const r of (data ?? []) as Array<{
+    query_key: string
+    company: { name?: string; website?: string | null; description?: string | null; wikidata_id?: string | null }
+    result: { people?: unknown[] } | null
+    created_at: string
+  }>) {
+    // One line per company: the same company can be saved under its Wikidata
+    // ID and under its name; the newest wins.
+    const name = r.company?.name?.trim().toLowerCase()
+    if (!name || seen.has(r.query_key) || seen.has(name)) continue
+    seen.add(r.query_key)
+    seen.add(name)
+    out.push({
+      key: r.query_key,
+      name: r.company.name ?? name,
+      website: r.company.website ?? null,
+      description: r.company.description ?? null,
+      wikidataId: r.company.wikidata_id ?? null,
+      people: r.result?.people?.length ?? 0,
+      searchedAt: r.created_at,
+    })
+    if (out.length >= limit) break
+  }
+  return out
+}
+
 /** Opens in the user's own browser, signed in or not; always a valid page. */
 export function linkedinSearch(person: string, company: string): string {
   return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${person} ${company}`)}`
