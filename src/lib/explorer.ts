@@ -55,15 +55,19 @@ export async function searchOwn(q: string): Promise<Candidate[]> {
 }
 
 const WD = 'https://www.wikidata.org/w/api.php?format=json&origin=*'
-/** Descriptions that are never a company. */
-const NOT_COMPANY = /\b(category|disambiguation|novel|album|song|film|video game|moon|element|season|overview|missile|asteroid|genus|species|family name|given name|supercomputer|spacecraft|rocket|franchise|sports team|airport|association|constitution|legislation|act of|station|university|college|school|hospital|temple|river|district|village|city|town|constituency|election|political party|stadium|museum|festival|award|journal|newspaper|magazine|protein|gene|branch|institute|atm)\b/i
-/** Descriptions that say company. */
-const SAYS_COMPANY = /\b(compan(y|ies)|bank|conglomerate|manufacturer|corporation|enterprise|firm|insurer|insurance|business|retailer|brand|limited|ltd|public sector|psu|holding|producer|maker|provider|developer|operator of)\b/i
-/** Properties only businesses carry: industry, legal form, stock exchange, ticker, employees, revenue, parent, subsidiary, LEI. */
-const BUSINESS_PROPS = ['P452', 'P1454', 'P414', 'P249', 'P1128', 'P2139', 'P749', 'P355', 'P1278']
+/** Descriptions that are never a company, even with business data attached. */
+const NOT_COMPANY = /\b(category|disambiguation|novel|album|song|film|video game|moon|element|season|overview|missile|asteroid|genus|species|family name|given name|supercomputer|spacecraft|rocket|franchise|sports team|airport|association|constitution|legislation|act of|station|university|college|school|hospital|temple|river|district|village|city|town|constituency|election|political party|stadium|museum|festival|award|journal|newspaper|magazine|protein|gene|branch|institute|atm|dispute|lawsuit|case|offering|ipo|scandal|controversy|incident|event|war|product|model|software|website|platform|institution|search engine|marketplace)\b/i
+/**
+ * Data only businesses carry on Wikidata: industry, legal form, stock
+ * exchange, ticker, employees, revenue, total assets, LEI, CEO,
+ * headquarters. A description that merely says "company" (a dispute
+ * "between the AI company and…") is not enough, and neither is having a
+ * parent company (products such as Google Search have one too).
+ */
+const BUSINESS_PROPS = ['P452', 'P1454', 'P414', 'P249', 'P1128', 'P2139', 'P2403', 'P1278', 'P169', 'P159']
 
 async function wdSearch(q: string, filter: string): Promise<string[]> {
-  const r = await fetch(`${WD}&action=query&list=search&srlimit=8&srsearch=${encodeURIComponent(`${q} ${filter}`)}`)
+  const r = await fetch(`${WD}&action=query&list=search&srlimit=12&srsearch=${encodeURIComponent(`${q} ${filter}`)}`)
   if (!r.ok) return []
   const j = await r.json() as { query?: { search?: Array<{ title: string }> } }
   return (j.query?.search ?? []).map((s) => s.title)
@@ -78,12 +82,13 @@ export async function searchWikidata(q: string): Promise<Candidate[]> {
     wdSearch(term, 'haswbstatement:P452|P1454'),
     wdSearch(term, 'company'),
   ])
-  const ids = [...new Set([...india, ...anywhere, ...plain])].slice(0, 24)
+  const ids = [...new Set([...india, ...anywhere, ...plain])].slice(0, 40)
   if (ids.length === 0) return []
-  const r = await fetch(`${WD}&action=wbgetentities&props=labels|descriptions|claims&languages=en&languagefallback=1&ids=${ids.join('|')}`)
+  const r = await fetch(`${WD}&action=wbgetentities&props=labels|aliases|descriptions|claims&languages=en&languagefallback=1&ids=${ids.join('|')}`)
   if (!r.ok) return []
   type Entity = {
     labels?: Record<string, { value: string }>
+    aliases?: Record<string, Array<{ value: string }>>
     descriptions?: Record<string, { value: string }>
     claims?: Record<string, Array<{ mainsnak?: { datavalue?: { value?: unknown } } }>>
   }
@@ -96,22 +101,25 @@ export async function searchWikidata(q: string): Promise<Candidate[]> {
     const label = e.labels?.en?.value ?? Object.values(e.labels ?? {})[0]?.value
     const description = e.descriptions?.en?.value ?? null
     const site = e.claims?.P856?.[0]?.mainsnak?.datavalue?.value
-    // A company carries business properties or says so in its description;
-    // a website or an Indian location alone (an airport, an Act) is not enough.
-    const business = BUSINESS_PROPS.some((p) => e.claims?.[p]) || SAYS_COMPANY.test(description ?? '')
-    if (!label || !business || NOT_COMPANY.test(description ?? '') || /\bbranch\b/i.test(label)) return
+    // Strict: the company's own name (or one of its other names, e.g.
+    // "Advanced Micro Devices" for AMD) must contain what was typed, so a
+    // company that only mentions it in its description is out; and it must
+    // carry business data, not just say "company" somewhere.
+    const names = [label, ...(e.aliases?.en ?? []).map((a) => a.value)].filter(Boolean).map((n) => n!.toLowerCase())
+    if (!label || !names.some((n) => n.includes(typed))) return
+    if (!BUSINESS_PROPS.some((p) => e.claims?.[p])) return
+    if (NOT_COMPANY.test(description ?? '') || /\bbranch\b/i.test(label)) return
     const country = e.claims?.P17?.map((c) => (c.mainsnak?.datavalue?.value as { id?: string } | undefined)?.id) ?? []
     const indian = country.includes('Q668') || /\bindia/i.test(description ?? '')
     const name = label.toLowerCase()
-    // Names containing what was typed first; within those Indian companies
-    // first (CSR in India), then the exact name, then names starting with it.
-    // Entries with no description sink.
-    const match = name === typed ? 0 : name.startsWith(typed) ? 100 : 200
+    // Indian companies first (CSR in India), then the exact name, then names
+    // starting with it; entries with no description sink.
+    const match = names.includes(typed) ? 0 : name.startsWith(typed) ? 100 : 200
     out.push({
       key: `wd:${id}`, name: label, description,
       website: typeof site === 'string' ? site : null,
       wikidataId: id, organisationId: null, owner: null,
-      rank: (name.includes(typed) ? 0 : 1000) + (indian ? 0 : 400) + match + (description ? 0 : 150) + order,
+      rank: (indian ? 0 : 400) + match + (description ? 0 : 150) + order,
     })
   })
   return out.sort((a, b) => a.rank - b.rank).slice(0, 8).map(({ rank: _r, ...c }) => c)
