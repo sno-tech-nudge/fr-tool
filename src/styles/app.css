@@ -430,6 +430,10 @@ a.btn:hover { color: var(--_fg); }
   color: var(--text-muted);
 }
 .wizsteps > li { display: flex; align-items: center; gap: var(--space-2); }
+/* The grant wizard's four steps on one line, spread across the drawer.
+   Laptop only: on a phone they keep wrapping. */
+html:not([data-app-shell="pwa"]) .wizsteps--oneline { flex-wrap: nowrap; justify-content: space-between; gap: var(--space-3); }
+html:not([data-app-shell="pwa"]) .wizsteps--oneline > li { white-space: nowrap; }
 .wizsteps > li > span {
   display: grid;
   place-items: center;

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { FileText, Trash2, Wand2 } from 'lucide-react'
+import { FileText, RefreshCw, Trash2 } from 'lucide-react'
 import { Button, useToast } from '../ui'
 import {
   CONTRACT_TYPES, MAX_CONTRACT_BYTES, extractContract, readableSize, removeDocument,
@@ -7,12 +7,9 @@ import {
 } from '../../lib/documents'
 
 /**
- * Attaches the signed contract or MoU to a grant, and optionally reads the
- * terms out of it.
- *
- * Attaching and reading are separate on purpose: the document is worth keeping
- * whether or not the OCR makes sense of it, and a scanned fax of a 40-page
- * agreement often will not.
+ * Attaches the signed contract or MoU to a grant and reads the terms out of
+ * it straight away. The file is kept even if the reading fails (a scanned fax
+ * often will), and "Read again" retries without uploading it again.
  */
 export function ContractUpload({
   path, onAttached, onExtracted,
@@ -28,6 +25,17 @@ export function ContractUpload({
   const [busy, setBusy] = useState<'attach' | 'read' | null>(null)
   const pickRef = useRef<HTMLInputElement>(null)
 
+  async function read(stored: string) {
+    setBusy('read')
+    try {
+      onExtracted(await extractContract(stored))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not read that contract.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
   async function accept(file: File | undefined) {
     if (!file) return
     if (!CONTRACT_TYPES.includes(file.type)) {
@@ -39,28 +47,19 @@ export function ContractUpload({
       return
     }
     setBusy('attach')
+    let stored: string
     try {
-      const stored = await uploadDocument('contracts', file)
+      stored = await uploadDocument('contracts', file)
       setName(file.name)
       setSize(file.size)
       onAttached(stored, file.name)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not upload that file.')
-    } finally {
       setBusy(null)
+      return
     }
-  }
-
-  async function read() {
-    if (!path) return
-    setBusy('read')
-    try {
-      onExtracted(await extractContract(path))
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not read that contract.')
-    } finally {
-      setBusy(null)
-    }
+    // Read as soon as it is up: no second button to press.
+    await read(stored)
   }
 
   function clear() {
@@ -128,15 +127,19 @@ export function ContractUpload({
         </span>
       </div>
       <div className="row" style={{ gap: 'var(--space-3)', alignItems: 'center' }}>
-        <Button
-          size="sm"
-          variant="secondary"
-          iconLeft={<Wand2 size={14} />}
-          onClick={() => void read()}
-          disabled={busy !== null}
-        >
-          {busy === 'read' ? 'Reading…' : 'Read the contract'}
-        </Button>
+        {busy === 'read' ? (
+          <span className="muted">Reading the contract…</span>
+        ) : (
+          <Button
+            size="sm"
+            variant="ghost"
+            iconLeft={<RefreshCw size={14} />}
+            onClick={() => void read(path)}
+            disabled={busy !== null}
+          >
+            Read again
+          </Button>
+        )}
       </div>
     </div>
   )

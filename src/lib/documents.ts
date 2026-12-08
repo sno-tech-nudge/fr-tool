@@ -56,6 +56,9 @@ export type ContractFields = {
   tranches: ContractTranche[]
   /** The reporting/communication timeline — e.g. an Annexure of report names and due dates. */
   reporting_milestones: ContractMilestone[]
+  /** Reporting stated as a rule without dates ("quarterly, within 15 days of quarter end"). */
+  reporting_rules?: Array<{ report: string | null; frequency: string | null; days_after_period_end: number | null }>
+
   /** True when the agreement mentions social media publicity, even if subject to approval. */
   social_media_mention: boolean | null
   /** Bulleted plain-text digest of the terms that matter, boilerplate left out. */

@@ -103,6 +103,17 @@ const CONTRACT_SCHEMA = {
         },
       },
     },
+    reporting_rules: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          report: S.text,
+          frequency: { type: 'STRING', nullable: true, enum: ['monthly', 'quarterly', 'half_yearly', 'annually', 'once'] },
+          days_after_period_end: S.num,
+        },
+      },
+    },
     social_media_mention: S.bool,
     summary: S.text,
     notes: S.text,
@@ -142,7 +153,10 @@ as the donor. donor_name is the OTHER party: the funder.
 - tranches: the payment or instalment schedule, one entry per payment, in order.
   due_date is when that payment falls due. If a payment is tied to an event
   rather than a date (on signing, on submission of the utilisation certificate),
-  leave due_date null and describe the trigger in condition_note.
+  leave due_date null and describe the trigger in condition_note. If a payment
+  falls within a window ("between June and September 2024", "in Q2 FY25"), set
+  due_date to the LAST day of that window and keep the window, as written, in
+  condition_note.
 - reporting_milestones: the REPORTING timeline, separate from the payment
   schedule above — often its own annexure, e.g. a table of report names against
   due dates (1st Program Report, 1st Financial Report, Annual Audit Report,
@@ -150,6 +164,16 @@ as the donor. donor_name is the OTHER party: the funder.
   exactly as named in the document, due_date in the same ISO/day-first rule as
   above. Take the dates as literally stated — never infer or interpolate a
   schedule the document does not contain.
+- reporting_rules: reports the document requires on a schedule WITHOUT listing
+  their dates, e.g. "quarterly progress reports within 15 days of the end of
+  each quarter", "an annual impact report at the end of each year", "a final
+  report at the end of the project". One entry per report: report = its name
+  as written (e.g. "Progress report"); frequency = monthly, quarterly,
+  half_yearly, annually, or once (a single report at the end of the term);
+  days_after_period_end = how many days after the reporting period ends it is
+  due (0 if due at the period end; null if the document does not say). Leave a
+  report out of reporting_rules if it already appears with dates in
+  reporting_milestones.
 - social_media_mention: False if social media is not
   mentioned. true only if the document mentions social media in
   relation to publicising the donor or the project — including when it is only

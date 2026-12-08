@@ -6,7 +6,7 @@ import {
   Badge, Button, EmptyState, Pagination, SearchInput, Select, Skeleton, TableSkeleton, useToast,
 } from '../components/ui'
 import { OpportunityForm } from '../components/opportunities/OpportunityForm'
-import { WonWizard } from '../components/grants/WonWizard'
+import { GrantWizard } from '../components/grants/GrantWizard'
 import { KanbanBoard, type BoardCard } from '../components/opportunities/KanbanBoard'
 import { StageMoveDialog } from '../components/opportunities/StageMoveDialog'
 import { moveOpportunityStage, stageMoveRequirement, type StageMoveExtras } from '../components/opportunities/stageMove'
@@ -500,7 +500,7 @@ function OpportunitiesPage() {
         onSaved={(opp) => navigate({ to: '/opportunities/$id', params: { id: opp.id } })}
       />
 
-      <WonWizard
+      <GrantWizard
         open={wonDeal !== null}
         opportunity={wonDeal}
         onClose={() => setWonDeal(null)}

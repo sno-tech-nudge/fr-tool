@@ -7,7 +7,7 @@ import {
 } from '../components/ui'
 import { OpportunityForm, type Opportunity } from '../components/opportunities/OpportunityForm'
 import { StageMoveDialog } from '../components/opportunities/StageMoveDialog'
-import { WonWizard } from '../components/grants/WonWizard'
+import { GrantWizard } from '../components/grants/GrantWizard'
 import { moveOpportunityStage, stageMoveRequirement, type StageMoveExtras } from '../components/opportunities/stageMove'
 import { ActivityFeed } from '../components/ActivityFeed'
 import { ProposalOpen } from '../components/opportunities/ProposalFileField'
@@ -293,7 +293,7 @@ function OpportunityDetail() {
         onConfirm={(extras) => { if (pendingStage) void commitMove(pendingStage, extras) }}
       />
 
-      <WonWizard
+      <GrantWizard
         open={wonOpen}
         opportunity={opp}
         onClose={() => setWonOpen(false)}

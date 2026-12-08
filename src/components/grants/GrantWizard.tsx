@@ -4,7 +4,7 @@ import { Trash2 } from 'lucide-react'
 import {
   Button, Checkbox, Drawer, Input, Select, Skeleton, Textarea, useToast,
 } from '../ui'
-import { CAPITAL_CATEGORIES } from '../../lib/enums'
+import { CAPITAL_CATEGORIES, GRANT_STATUSES } from '../../lib/enums'
 import { formatDate, formatMoney, toISODate } from '../../lib/format'
 import { fiscalYear } from '../../lib/fy'
 import { latestRateToInr } from '../../lib/fx'
@@ -12,14 +12,18 @@ import { useAccess } from '../../lib/accessContext'
 import { useEmployees } from '../../hooks/useEmployees'
 import { useBankAccounts, accountsFor } from '../../hooks/useBankAccounts'
 import { usePrograms } from '../../hooks/usePrograms'
+import { OrganisationPicker } from '../organisations/OrganisationPicker'
+import { SearchSelect } from '../SearchSelect'
+import { DictationTextarea } from '../DictationTextarea'
+import { notifyMentions, useFrPeople } from '../../lib/mentions'
 import { ContractUpload } from './ContractUpload'
 import { removeDocument, type ContractFields } from '../../lib/documents'
 import {
-  addMonths, evenSchedule, expandTemplate, milestonesFromContractRows, round2,
+  addMonths, evenSchedule, expandTemplate, milestonesFromContractRows, milestonesFromRules, round2,
   type MilestoneDraft, type MilestoneTemplate, type ScheduleRow,
 } from '../../lib/grantSchedule'
 
-type WonOpportunity = {
+export type WonOpportunity = {
   id: string
   name: string
   organisation_id: string
@@ -40,36 +44,46 @@ type AllocationDraft = {
   amount: string
 }
 
-const STEPS = ['Agreement', 'Allocations', 'Schedule', 'Milestones']
+type Currency = { code: string; name: string }
+
+const STEPS = ['Agreement', 'Allocations', 'Tranche schedule', 'Reporting schedule']
 
 /**
- * Fires whenever an opportunity reaches Closed won, and is the only path that
- * creates a grant — so a won deal always lands with its allocations, schedule
- * and reporting obligations attached rather than as a bare header row.
+ * The one way a grant is created, in four steps (agreement, allocations,
+ * tranche schedule, reporting schedule):
+ *  - from a deal reaching Closed won: the company and deal are fixed, the
+ *    deal's programs open the allocation split, the PM owner is recorded on
+ *    the deal too;
+ *  - from Grants → Add grant (`opportunity` null): a grant with no deal behind
+ *    it, so step 1 asks for the donor company.
+ * Uploading the contract reads it straight away and fills every step.
  *
  * PostgREST has no multi-statement transaction, so the grant is written first
- * and its children after. A child failure therefore leaves a real grant with
- * something missing, which the Grant 360 tabs can finish by hand — the
- * alternative, losing the won deal itself, would be far worse.
+ * and its children after. A child failure leaves a real grant with something
+ * missing, which the grant page can finish by hand.
  */
-export function WonWizard({
+export function GrantWizard({
   open, opportunity, onClose, onCreated,
 }: {
   open: boolean
+  /** The won deal; null for a grant added directly from the Grants page. */
   opportunity: WonOpportunity | null
   onClose: () => void
   onCreated: (grantId: string) => void
 }) {
   const toast = useToast()
   const access = useAccess()
+  const people = useFrPeople()
   const { employees } = useEmployees()
   const { accounts } = useBankAccounts()
   const { programs, projects } = usePrograms()
+  const fromDeal = opportunity !== null
 
   const [step, setStep] = useState(0)
   const [busy, setBusy] = useState(false)
   const [loadingPrefill, setLoadingPrefill] = useState(false)
 
+  const [organisationId, setOrganisationId] = useState('')
   const [agreementNumber, setAgreementNumber] = useState('')
   const [capitalCategory, setCapitalCategory] = useState('programmatic')
   const [totalValue, setTotalValue] = useState('')
@@ -78,9 +92,14 @@ export function WonWizard({
   const [signedDate, setSignedDate] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
+  // From a deal: the PM owner, a team member. Otherwise: any owner's name.
   const [ownerId, setOwnerId] = useState('')
+  const [ownerName, setOwnerName] = useState('')
+  const [status, setStatus] = useState('active')
   const [bankAccountId, setBankAccountId] = useState('')
   const [socialMediaMention, setSocialMediaMention] = useState(false)
+  const [confidential, setConfidential] = useState(false)
+  const [notes, setNotes] = useState('')
 
   const [contractPath, setContractPath] = useState<string | null>(null)
   // Null until a contract is read; then an editable digest of its terms.
@@ -92,27 +111,33 @@ export function WonWizard({
   const [scheduleRows, setScheduleRows] = useState<ScheduleRow[] | null>(null)
   const [milestones, setMilestones] = useState<MilestoneDraft[]>([])
   // Suppresses the template auto-suggestion once the contract has supplied its
-  // own reporting timeline, so the effect below does not silently overwrite it.
+  // own reporting schedule, so the effect below does not silently overwrite it.
   const [milestonesFromContract, setMilestonesFromContract] = useState(false)
   const [templates, setTemplates] = useState<MilestoneTemplate[]>([])
+  const [currencies, setCurrencies] = useState<Currency[]>([])
+  const [ownerNames, setOwnerNames] = useState<string[]>([])
 
   const legalAccounts = accountsFor(accounts, isFcra)
   const valueNum = Number(totalValue) || 0
 
-  /* ---- prefill from the opportunity ---- */
+  /* ---- start fresh each time it opens ---- */
 
   const prefill = useCallback(async () => {
-    if (!opportunity) return
     setLoadingPrefill(true)
     setStep(0)
+    setOrganisationId(opportunity?.organisation_id ?? '')
     setAgreementNumber('')
-    setCapitalCategory(opportunity.capital_category ?? 'programmatic')
-    setTotalValue(opportunity.amount != null ? String(opportunity.amount) : '')
-    setCurrency(opportunity.currency ?? 'INR')
+    setCapitalCategory(opportunity?.capital_category ?? 'programmatic')
+    setTotalValue(opportunity?.amount != null ? String(opportunity.amount) : '')
+    setCurrency(opportunity?.currency ?? 'INR')
     setIsFcra(false)
-    setOwnerId(opportunity.pm_owner_user_id ?? '')
+    setOwnerId(opportunity?.pm_owner_user_id ?? '')
+    setOwnerName(opportunity ? '' : access.employeeName ?? '')
+    setStatus('active')
     setBankAccountId('')
     setSocialMediaMention(false)
+    setConfidential(false)
+    setNotes('')
     setTrancheCount('4')
     setContractPath(null)
     setSummary(null)
@@ -126,35 +151,38 @@ export function WonWizard({
 
     // The programs already attached to the deal become the opening allocation
     // split, so the wizard starts from what the team agreed rather than blank.
-    const { data } = await supabase
-      .from('fr_opportunity_programs')
-      .select('program_id, project_id, indicative_amount_inr')
-      .eq('opportunity_id', opportunity.id)
-
-    const linked = (data ?? []) as Array<{
-      program_id: string; project_id: string | null; indicative_amount_inr: number | null
-    }>
-    setAllocations(linked.length > 0
-      ? linked.map((l) => ({
-        program_id: l.program_id,
-        project_id: l.project_id ?? '',
-        fiscal_year: fiscalYear(today) ?? '',
-        amount: l.indicative_amount_inr != null ? String(l.indicative_amount_inr) : '',
-      }))
-      : [])
+    let linked: Array<{ program_id: string; project_id: string | null; indicative_amount_inr: number | null }> = []
+    if (opportunity) {
+      const { data } = await supabase
+        .from('fr_opportunity_programs')
+        .select('program_id, project_id, indicative_amount_inr')
+        .eq('opportunity_id', opportunity.id)
+      linked = (data ?? []) as typeof linked
+    }
+    setAllocations(linked.map((l) => ({
+      program_id: l.program_id,
+      project_id: l.project_id ?? '',
+      fiscal_year: fiscalYear(today) ?? '',
+      amount: l.indicative_amount_inr != null ? String(l.indicative_amount_inr) : '',
+    })))
     setLoadingPrefill(false)
-  }, [opportunity])
+  }, [opportunity, access.employeeName])
 
   useEffect(() => { if (open) void prefill() }, [open, prefill])
 
   useEffect(() => {
     let active = true
     ;(async () => {
-      const { data } = await supabase
-        .from('fr_milestone_templates')
-        .select('id, capital_category, milestone_type_id, name, recurrence, offset_months')
-        .eq('is_active', true)
-      if (active) setTemplates((data ?? []) as MilestoneTemplate[])
+      const [t, c, o] = await Promise.all([
+        supabase.from('fr_milestone_templates')
+          .select('id, capital_category, milestone_type_id, name, recurrence, offset_months').eq('is_active', true),
+        supabase.from('fr_currencies').select('code, name').eq('is_active', true).order('sort_order'),
+        supabase.from('fr_grant_owner_names').select('name'),
+      ])
+      if (!active) return
+      setTemplates((t.data ?? []) as MilestoneTemplate[])
+      setCurrencies((c.data ?? []) as Currency[])
+      setOwnerNames(((o.data ?? []) as Array<{ name: string }>).map((r) => r.name))
     })()
     return () => { active = false }
   }, [])
@@ -166,14 +194,11 @@ export function WonWizard({
   }, [templates, capitalCategory, startDate, endDate])
 
   // Rebuilds the template suggestions as the category or term changes, unless
-  // the contract already supplied its own reporting timeline — that stays put
+  // the contract already supplied its own reporting schedule — that stays put
   // until the person explicitly asks for the template instead.
   useEffect(() => {
     if (milestonesFromContract || !startDate || !endDate) return
     applyTemplateSuggestions()
-    // applyTemplateSuggestions is recreated from these same values, so it is
-    // deliberately left off the deps — including it would not change when
-    // this fires, only how often it is redeclared.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [templates, capitalCategory, startDate, endDate, milestonesFromContract])
 
@@ -224,7 +249,12 @@ export function WonWizard({
       filled.push(`${rows.length} instalments`)
     }
 
-    const reportRows = milestonesFromContractRows(f.reporting_milestones ?? [])
+    // Reports listed with dates, plus reports stated only as a rule
+    // ("quarterly, within 15 days of quarter end") laid out across the term.
+    const reportRows = [
+      ...milestonesFromContractRows(f.reporting_milestones ?? []),
+      ...milestonesFromRules(f.reporting_rules ?? [], from ?? startDate, to ?? endDate),
+    ].sort((a, b) => a.due_date.localeCompare(b.due_date))
     if (reportRows.length > 0) {
       setMilestones(reportRows)
       setMilestonesFromContract(true)
@@ -277,22 +307,29 @@ export function WonWizard({
   /* ---- commit ---- */
 
   async function create() {
-    if (!opportunity) return
-    if (!signedDate || !startDate || !endDate) { toast.error('Signed date and term are required.'); return }
-    if (endDate < startDate) { toast.error('The end date cannot precede the start date.'); return }
-    if (!ownerId) { toast.error('Pick the PM owner.'); return }
+    if (!organisationId) { toast.error('Pick the donor company.'); setStep(0); return }
+    if (!signedDate || !startDate || !endDate) { toast.error('Signed date and term are required.'); setStep(0); return }
+    if (endDate < startDate) { toast.error('The end date cannot precede the start date.'); setStep(0); return }
+    // From a deal the owner is a team member (recorded on the deal too);
+    // otherwise any name, with an account only when it is a team member.
+    const typedOwner = ownerName.trim()
+    const owner = fromDeal
+      ? ownerId
+      : employees.find((e) => e.name.toLowerCase() === typedOwner.toLowerCase())?.id ?? null
+    if (fromDeal && !ownerId) { toast.error('Pick the PM owner.'); setStep(0); return }
+    if (!fromDeal && !typedOwner) { toast.error('Add an owner.'); setStep(0); return }
 
     setBusy(true)
     try {
       const rate = await latestRateToInr(currency)
-      if (rate == null) throw new Error(`No FX rate on file for ${currency}.`)
-      const valueInr = Math.round(valueNum * rate * 100) / 100
+      if (rate == null) throw new Error(`No FX rate on file for ${currency}. Add one under Configuration.`)
+      const valueInr = round2(valueNum * rate)
 
       const { data: grant, error: grantErr } = await supabase
         .from('fr_grants')
         .insert({
-          opportunity_id: opportunity.id,
-          organisation_id: opportunity.organisation_id,
+          opportunity_id: opportunity?.id ?? null,
+          organisation_id: organisationId,
           agreement_number: agreementNumber.trim() || null,
           capital_category: capitalCategory,
           total_value: valueNum,
@@ -303,12 +340,15 @@ export function WonWizard({
           signed_date: signedDate,
           start_date: startDate,
           end_date: endDate,
-          status: 'active',
-          owner_user_id: ownerId,
+          status,
+          owner_user_id: owner,
+          ...(fromDeal ? {} : { owner_name: typedOwner }),
           bank_account_id: bankAccountId || null,
           agreement_document_path: contractPath,
           social_media_mention: socialMediaMention,
+          is_confidential: confidential,
           contract_summary: summary?.trim() || null,
+          notes: notes.trim() || null,
           created_by: access.employeeId,
           updated_by: access.employeeId,
         })
@@ -329,7 +369,7 @@ export function WonWizard({
             fiscal_year: a.fiscal_year || null,
             amount: Number(a.amount),
             currency,
-            amount_inr: Number(a.amount),
+            amount_inr: round2(Number(a.amount) * rate),
           })),
         )
         if (error) problems.push('allocations')
@@ -384,20 +424,27 @@ export function WonWizard({
             milestone_type_id: m.milestone_type_id,
             title: m.title,
             due_date: m.due_date,
-            owner_user_id: ownerId,
+            owner_user_id: owner,
             status: 'upcoming',
             created_by: access.employeeId,
           })),
         )
-        if (error) problems.push('milestones')
+        if (error) problems.push('the reporting schedule')
       }
 
-      const { error: linkErr } = await supabase
-        .from('fr_opportunities')
-        // The PM owner is recorded on the deal too; the NBD owner stays its owner.
-        .update({ won_grant_id: grantId, pm_owner_user_id: ownerId, updated_by: access.employeeId })
-        .eq('id', opportunity.id)
-      if (linkErr) problems.push('the link back to the deal')
+      if (opportunity) {
+        const { error: linkErr } = await supabase
+          .from('fr_opportunities')
+          // The PM owner is recorded on the deal too; the NBD owner stays its owner.
+          .update({ won_grant_id: grantId, pm_owner_user_id: ownerId, updated_by: access.employeeId })
+          .eq('id', opportunity.id)
+        if (linkErr) problems.push('the link back to the deal')
+      }
+
+      void notifyMentions({
+        before: null, after: notes, people,
+        parentType: 'grant', parentId: grantId, selfId: access.employeeId,
+      })
 
       if (problems.length > 0) {
         toast.error(`Grant created, but ${problems.join(', ')} could not be saved. Finish it on the grant page.`)
@@ -414,16 +461,22 @@ export function WonWizard({
   }
 
   const isLast = step === STEPS.length - 1
+  // Team members first, then other owners' names, no repeats.
+  const ownerOptions = [
+    ...employees.map((e) => e.name),
+    ...ownerNames.filter((n) => !employees.some((e) => e.name.toLowerCase() === n.toLowerCase()))
+      .sort((a, b) => a.localeCompare(b)),
+  ].map((n) => ({ value: n, label: n }))
 
   return (
     <Drawer
       open={open}
-      title={opportunity ? `Won · ${opportunity.name}` : 'Won'}
+      title={opportunity ? `Won · ${opportunity.name}` : 'Add grant'}
       onClose={abandon}
-      width={620}
+      width={640}
       footer={
         <>
-          <Button variant="ghost" onClick={abandon} disabled={busy}>Finish later</Button>
+          <Button variant="ghost" onClick={abandon} disabled={busy}>{fromDeal ? 'Finish later' : 'Cancel'}</Button>
           {step > 0 ? (
             <Button variant="secondary" onClick={() => setStep((s) => s - 1)} disabled={busy}>
               Back
@@ -439,7 +492,7 @@ export function WonWizard({
         </>
       }
     >
-      <ol className="wizsteps">
+      <ol className="wizsteps wizsteps--oneline">
         {STEPS.map((label, i) => (
           <li key={label} data-state={i === step ? 'current' : i < step ? 'done' : undefined}>
             <span className="tn-num">{i + 1}</span> {label}
@@ -451,6 +504,13 @@ export function WonWizard({
         <div className="stack">
           {step === 0 ? (
             <>
+              {fromDeal ? null : (
+                <OrganisationPicker
+                  label="Donor company"
+                  value={organisationId}
+                  onChange={setOrganisationId}
+                />
+              )}
               <ContractUpload
                 path={contractPath}
                 onAttached={(p) => setContractPath(p)}
@@ -485,11 +545,14 @@ export function WonWizard({
                     onChange={(e) => setTotalValue(e.currentTarget.value)}
                   />
                 </div>
-                <Input
+                <Select
                   label="Currency"
                   value={currency}
-                  onChange={(e) => setCurrency(e.currentTarget.value.toUpperCase())}
-                />
+                  onChange={(e) => setCurrency(e.currentTarget.value)}
+                >
+                  {currencies.some((c) => c.code === currency) ? null : <option value={currency}>{currency}</option>}
+                  {currencies.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
+                </Select>
               </div>
               <Checkbox
                 label="Foreign contribution (FCRA)"
@@ -531,20 +594,42 @@ export function WonWizard({
                   />
                 </div>
               </div>
-              <Select
-                label="PM owner"
-                required
-                value={ownerId}
-                onChange={(e) => setOwnerId(e.currentTarget.value)}
-              >
-                <option value="">Who manages this partnership?</option>
-                {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-              </Select>
+              <div className="row" style={{ gap: 'var(--space-4)', alignItems: 'flex-start' }}>
+                <div className="grow">
+                  {fromDeal ? (
+                    <Select
+                      label="PM owner"
+                      required
+                      value={ownerId}
+                      onChange={(e) => setOwnerId(e.currentTarget.value)}
+                    >
+                      <option value="">Who manages this partnership?</option>
+                      {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+                    </Select>
+                  ) : (
+                    <SearchSelect
+                      label="Owner"
+                      required
+                      freeText
+                      value={ownerName}
+                      options={ownerOptions}
+                      onChange={setOwnerName}
+                    />
+                  )}
+                </div>
+                <div className="grow">
+                  <Select label="Status" value={status} onChange={(e) => setStatus(e.currentTarget.value)}>
+                    {GRANT_STATUSES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </Select>
+                </div>
+              </div>
               <Checkbox
                 label="Donor may be publicly acknowledged (social media, press, annual report)"
                 checked={socialMediaMention}
                 onChange={setSocialMediaMention}
               />
+              <Checkbox label="Confidential" checked={confidential} onChange={setConfidential} />
+              <DictationTextarea label="Notes" rows={3} mentions value={notes} onChange={setNotes} />
             </>
           ) : null}
 
@@ -567,7 +652,7 @@ export function WonWizard({
               </div>
 
               {allocations.length === 0 ? (
-                <p className="muted">No programs on this deal yet.</p>
+                <p className="muted">{fromDeal ? 'No programs on this deal yet.' : 'No programs yet.'}</p>
               ) : allocations.map((a, i) => (
                 <div key={i} className="row" style={{ gap: 'var(--space-3)', alignItems: 'flex-end' }}>
                   <Select
@@ -647,6 +732,7 @@ export function WonWizard({
                     <div className="grow">
                       <Input
                         label="Condition"
+                        title={r.condition_note}
                         value={r.condition_note}
                         onChange={(e) => setScheduleRow(i, { condition_note: e.currentTarget.value })}
                       />
@@ -701,7 +787,7 @@ export function WonWizard({
               </div>
 
               {milestones.length === 0 ? (
-                <p className="muted">No reporting milestones yet.</p>
+                <p className="muted">No reports scheduled yet.</p>
               ) : milestones.map((m, i) => (
                 <div key={i} className="row" style={{ gap: 'var(--space-3)', alignItems: 'center' }}>
                   <Checkbox

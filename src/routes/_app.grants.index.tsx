@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase'
 import {
   Badge, Button, EmptyState, Pagination, RagBadge, SearchInput, Select, Skeleton, TableSkeleton,
 } from '../components/ui'
-import { GrantForm } from '../components/grants/GrantForm'
+import { GrantWizard } from '../components/grants/GrantWizard'
 import { ReceiptsRegister } from '../components/grants/ReceiptsRegister'
 import {
   CAPITAL_CATEGORIES, GRANT_STATUSES, grantStatusTone, labelOf,
@@ -341,12 +341,12 @@ function GrantsList({ views }: { views: React.ReactNode }) {
       )}
 
       {/* A grant with no deal behind it — signed before the CRM, or money that
-          simply arrived. Lands on the new grant so the schedule can be built. */}
-      <GrantForm
+          simply arrived. Same four-step wizard as a won deal. */}
+      <GrantWizard
         open={addOpen}
-        grant={null}
+        opportunity={null}
         onClose={() => setAddOpen(false)}
-        onSaved={(g) => navigate({ to: '/grants/$id', params: { id: g.id } })}
+        onCreated={(id) => navigate({ to: '/grants/$id', params: { id } })}
       />
     </div>
   )
