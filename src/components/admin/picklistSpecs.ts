@@ -206,8 +206,8 @@ export const PICKLIST_SPECS: PicklistSpec[] = [
   {
     slug: 'milestone-types',
     table: 'fr_milestone_types',
-    tab: 'Milestone types',
-    title: 'Compliance milestone types',
+    tab: 'Report types',
+    title: 'Report types',
     orderBy: [{ column: 'sort_order' }],
     deleteProtected: true,
     fields: [
@@ -224,8 +224,8 @@ export const PICKLIST_SPECS: PicklistSpec[] = [
   {
     slug: 'milestone-templates',
     table: 'fr_milestone_templates',
-    tab: 'Milestone templates',
-    title: 'Milestone templates',
+    tab: 'Reporting templates',
+    title: 'Reporting templates',
     description:
       'Default reporting schedules per capital category. The Won-Wizard uses these to suggest milestones when a grant is created.',
     orderBy: [{ column: 'capital_category' }, { column: 'name' }],

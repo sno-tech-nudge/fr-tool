@@ -595,6 +595,69 @@ html:not([data-app-shell="pwa"]) .wizsteps--oneline > li { white-space: nowrap; 
      scrolling is. */
   overflow-y: hidden;
 }
+/* Configuration's section tabs stay pinned at the top while the page scrolls
+   under them. The padding/negative-margin pair keeps the resting layout
+   unchanged while giving the pinned bar a little breathing room. Laptop only:
+   the phone app has its own fixed header. */
+html:not([data-app-shell="pwa"]) .tabs--sticky {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+  padding-top: var(--space-3);
+  margin-top: calc(-1 * var(--space-3));
+}
+/* ---------- Configuration: header switch + side menu ---------- */
+.confighead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.confighead__switch {
+  /* Clear of the notification bell, which sits at the page's top right. */
+  margin-right: 52px;
+  display: inline-flex; padding: 2px; gap: 2px;
+  border: var(--border-width) solid var(--border); border-radius: var(--radius-sm); background: var(--surface-card);
+}
+.iconswitch {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px;
+  border: 0; border-radius: calc(var(--radius-sm) - 2px); background: none; color: var(--text-muted); cursor: pointer;
+}
+.iconswitch:hover { color: var(--text); }
+.iconswitch[aria-pressed='true'] { background: var(--action); color: var(--surface); }
+.configlayout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--space-6, 32px); align-items: start; }
+.configlayout__content { min-width: 0; }
+/* Stays in view while the section scrolls. */
+.confignav {
+  position: sticky; top: var(--space-4);
+  display: flex; flex-direction: column; gap: var(--space-3);
+  max-height: calc(100vh - 2 * var(--space-4)); overflow-y: auto;
+  /* Scrolls only on short screens, without drawing a scrollbar. */
+  scrollbar-width: none;
+}
+.confignav::-webkit-scrollbar { display: none; }
+/* Side layout: a screen-high page. The title and the menu stay put; the
+   section on the right scrolls on its own, and the menu scrolls separately
+   (no visible bar) only if it is taller than the screen. */
+html:not([data-app-shell="pwa"]) .configpage--side { height: 100vh; overflow: hidden; padding-bottom: 0; box-sizing: border-box; }
+html:not([data-app-shell="pwa"]) .configpage--side .configlayout { flex: 1 1 auto; min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
+html:not([data-app-shell="pwa"]) .configpage--side .confignav { position: static; max-height: none; overflow-y: auto; padding-bottom: var(--space-4); }
+html:not([data-app-shell="pwa"]) .configpage--side .configlayout__content { overflow-y: auto; padding-bottom: var(--space-6); padding-right: var(--space-2); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.confignav__group { display: flex; flex-direction: column; gap: 0; }
+/* Groups are set apart by a rule, so headings never read as menu items. */
+.confignav__group + .confignav__group { border-top: var(--border-width) solid var(--rule); padding-top: var(--space-2); }
+.confignav .confignav__title {
+  padding: 0 var(--space-3); margin-bottom: 2px;
+  font-size: 0.625rem; font-weight: var(--weight-semibold, 600); letter-spacing: 0.16em; color: var(--text-faint);
+}
+.confignav__link {
+  display: block; padding: 3px var(--space-3); border-radius: var(--radius-sm);
+  color: var(--text); font-weight: var(--weight-regular, 400); text-decoration: none; font-size: var(--text-sm);
+}
+/* Hover: a light brown tint. Selected: a stronger tint of the same colour and
+   bold text, so the open section is obvious at a glance. Rounded pill ends. */
+.confignav__link { border-radius: 999px; transition: background-color 120ms; }
+.confignav__link:hover { background: color-mix(in srgb, var(--brown-700) 7%, transparent); color: var(--text); }
+.confignav__link[data-active='true'] {
+  background: color-mix(in srgb, var(--brown-700) 14%, transparent);
+  color: var(--text); font-weight: var(--weight-semibold, 600);
+}
 .tab {
   /* Rendered as both <button> and <Link>/<a> across the app — buttons don't
      inherit font-family from the page by default, so without this they fall
