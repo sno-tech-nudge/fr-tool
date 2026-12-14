@@ -22,6 +22,12 @@ const INLINE_MAX_BYTES = 15 * 1024 * 1024
 const MAX_FILE_BYTES = 50 * 1024 * 1024
 /** Optional: low | medium | high. Empty = the model's own default. Logged per call. */
 const THINKING = Deno.env.get('EXTRACT_THINKING') ?? ''
+/** Reads one person may start in 24 hours (secret EXTRACT_DAILY_PER_USER). */
+const DAILY_PER_USER = Number(Deno.env.get('EXTRACT_DAILY_PER_USER') ?? 50)
+/** Gemini calls per minute across everyone and every logged function (secret AI_PER_MINUTE). */
+const PER_MINUTE = Number(Deno.env.get('AI_PER_MINUTE') ?? 20)
+/** Busy or failing replies (429, 5xx) are retried this many times, with growing, jittered pauses. */
+const RETRIES = 3
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -240,10 +246,53 @@ Deno.serve(async (req) => {
   // Service role, because the bucket is private and has no public read.
   const admin = createClient(supabaseUrl, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')
   const started = Date.now()
+  const { data: me } = who?.user?.email
+    ? await admin.from('employees').select('id').ilike('email', who.user.email).maybeSingle()
+    : { data: null }
+  const employeeId = (me as { id: string } | null)?.id ?? null
+
+  // ---- limits, checked before any work. Rows still running count, so a
+  // burst of people clicking at once is limited too, not only finished reads.
+  const since = (ms: number) => new Date(Date.now() - ms).toISOString()
+  const [{ count: lastMinute }, { count: today }] = await Promise.all([
+    admin.from('fr_ai_usage').select('id', { count: 'exact', head: true })
+      .gte('created_at', since(60_000)).neq('status', 'refused'),
+    employeeId
+      ? admin.from('fr_ai_usage').select('id', { count: 'exact', head: true })
+        .eq('function_name', 'fr-extract').eq('employee_id', employeeId)
+        .gte('created_at', since(86_400_000)).neq('status', 'refused')
+      : Promise.resolve({ count: 0 }),
+  ])
+  const refuse = async (why: string, message: string) => {
+    await admin.from('fr_ai_usage').insert({
+      function_name: 'fr-extract', kind, model: MODEL, status: 'refused', error: why, employee_id: employeeId,
+    })
+    return json(429, { error: message })
+  }
+  if ((today ?? 0) >= DAILY_PER_USER) {
+    return refuse(`daily limit ${DAILY_PER_USER}`, `You have read ${DAILY_PER_USER} documents in the last 24 hours, the daily limit. Try again later.`)
+  }
+  if ((lastMinute ?? 0) >= PER_MINUTE) {
+    return refuse(`per-minute limit ${PER_MINUTE}`, 'The reading service is busy right now. Try again in a minute.')
+  }
+
+  // The usage row is opened now ("running") and completed at the end, so a
+  // call that crashes still shows, and running calls count towards the limits.
+  const { data: opened } = await admin.from('fr_ai_usage').insert({
+    function_name: 'fr-extract', kind, model: MODEL, status: 'running', employee_id: employeeId,
+  }).select('id').single()
+  const usageId = (opened as { id: string } | null)?.id ?? null
+
   const { data: file, error: dlErr } = await admin.storage.from(BUCKET).download(path)
-  if (dlErr || !file) return json(404, { error: 'That file is no longer in storage.' })
+  if (dlErr || !file) {
+    if (usageId) await admin.from('fr_ai_usage').update({ status: 'error', error: 'file not in storage' }).eq('id', usageId)
+    return json(404, { error: 'That file is no longer in storage.' })
+  }
 
   const bytes = new Uint8Array(await file.arrayBuffer())
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_FILE_BYTES) {
+    if (usageId) await admin.from('fr_ai_usage').update({ status: 'error', error: 'file empty or too large', file_bytes: bytes.byteLength }).eq('id', usageId)
+  }
   if (bytes.byteLength === 0) return json(400, { error: 'That file is empty.' })
   if (bytes.byteLength > MAX_FILE_BYTES) {
     return json(400, { error: `That file is ${(bytes.byteLength / 1048576).toFixed(1)} MB; the limit is ${MAX_FILE_BYTES / 1048576} MB.` })
@@ -256,18 +305,16 @@ Deno.serve(async (req) => {
   // One row per Gemini call in fr_ai_usage (sql/phase5/ai_usage.sql): tokens,
   // each stage's time and the outcome, failures included. Logging never
   // blocks the answer.
-  const { data: me } = who?.user?.email
-    ? await admin.from('employees').select('id').ilike('email', who.user.email).maybeSingle()
-    : { data: null }
   let uploadMs: number | null = null
+  let attempts = 0
   let geminiMs: number | null = null
   let ttftMs: number | null = null
   // Set when the configured thinking level was rejected and a fallback used.
   let fallbackNote: string | null = null
   let thinkingUsed = THINKING || 'default'
   const log = async (status: string, httpStatus: number | null, usage?: Record<string, number>, error?: string) => {
-    const { error: logErr } = await admin.from('fr_ai_usage').insert({
-      function_name: 'fr-extract', kind, model: MODEL, status, http_status: httpStatus,
+    const row = {
+      function_name: 'fr-extract', kind, model: MODEL, status, http_status: httpStatus, attempts,
       route, thinking: thinkingUsed,
       ms: Date.now() - started, download_ms: downloadMs, upload_ms: uploadMs, gemini_ms: geminiMs,
       // Streamed: time to the first piece of the answer; otherwise the whole answer.
@@ -279,8 +326,11 @@ Deno.serve(async (req) => {
       cached_tokens: usage?.cachedContentTokenCount ?? null,
       total_tokens: usage?.totalTokenCount ?? null,
       error: (error ?? fallbackNote)?.slice(0, 300) ?? null,
-      employee_id: (me as { id: string } | null)?.id ?? null,
-    })
+      employee_id: employeeId,
+    }
+    const { error: logErr } = usageId
+      ? await admin.from('fr_ai_usage').update(row).eq('id', usageId)
+      : await admin.from('fr_ai_usage').insert(row)
     if (logErr) console.error('usage log', logErr.message)
   }
 
@@ -298,11 +348,30 @@ Deno.serve(async (req) => {
   })
   const gemini = async (filePart: Record<string, unknown>, stream: boolean) => {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`
-    const send = (level: string | null) => fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
-      body: requestBody(filePart, level),
-    })
+    // Busy (429) or failing (5xx) replies, and dropped connections, are
+    // retried: 1 s, 2 s, 4 s, each ±50% at random so many retries do not all
+    // land at once. Gemini's own Retry-After wins when it sends one.
+    const send = async (level: string | null): Promise<Response> => {
+      for (let i = 0; ; i++) {
+        attempts++
+        let res: Response | null = null
+        try {
+          res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
+            body: requestBody(filePart, level),
+          })
+        } catch (e) {
+          if (i >= RETRIES) throw e
+        }
+        if (res && ![429, 500, 502, 503, 504].includes(res.status)) return res
+        if (res && i >= RETRIES) return res
+        const after = Number(res?.headers.get('retry-after'))
+        const wait = after > 0 ? Math.min(after * 1000, 10_000) : 1000 * 2 ** i * (0.5 + Math.random())
+        if (res) await res.body?.cancel()
+        await new Promise((r) => setTimeout(r, wait))
+      }
+    }
     let res = await send(THINKING || null)
     // A thinking level this model rejects: fall back to the CHEAPER known level
     // (low), not the model's slow default, and record why in the usage row.

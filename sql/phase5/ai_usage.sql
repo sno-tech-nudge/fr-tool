@@ -32,6 +32,10 @@ alter table public.fr_ai_usage add column if not exists upload_ms    int;   -- h
 alter table public.fr_ai_usage add column if not exists gemini_ms    int;   -- the Gemini call itself
 alter table public.fr_ai_usage add column if not exists ttft_ms      int;   -- time to first token (= gemini_ms when not streamed)
 alter table public.fr_ai_usage add column if not exists error        text;  -- what went wrong, if anything
+alter table public.fr_ai_usage add column if not exists attempts     int;   -- tries, including retries after 429/5xx
+-- status also takes 'running' (opened at the start, completed at the end) and
+-- 'refused' (stopped by the per-person or per-minute limit).
+create index if not exists fr_ai_usage_person_idx on public.fr_ai_usage (employee_id, created_at desc);
 create index if not exists fr_ai_usage_created_idx on public.fr_ai_usage (created_at desc);
 create index if not exists fr_ai_usage_fn_idx on public.fr_ai_usage (function_name, created_at desc);
 
@@ -60,7 +64,7 @@ group by function_name, kind, thinking
 order by calls desc;
 
 -- Block 4: the latest calls, one by one --------------------------------------
-select created_at, function_name, kind, status, http_status, route, thinking,
+select created_at, function_name, kind, status, http_status, attempts, route, thinking,
        round(ms / 1000.0, 1)          as total_s,
        round(download_ms / 1000.0, 1) as download_s,
        round(upload_ms / 1000.0, 1)   as upload_s,
