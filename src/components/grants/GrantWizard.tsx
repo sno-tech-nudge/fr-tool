@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { Trash2 } from 'lucide-react'
 import {
-  Button, Checkbox, Drawer, Input, Select, Skeleton, Textarea, useToast,
+  Button, Checkbox, ConfirmDialog, Drawer, Input, Select, Skeleton, Textarea, useToast,
 } from '../ui'
 import { CAPITAL_CATEGORIES, GRANT_STATUSES } from '../../lib/enums'
 import { formatDate, formatMoney, toISODate } from '../../lib/format'
@@ -17,7 +17,7 @@ import { SearchSelect } from '../SearchSelect'
 import { DictationTextarea } from '../DictationTextarea'
 import { notifyMentions, useFrPeople } from '../../lib/mentions'
 import { ContractUpload } from './ContractUpload'
-import { removeDocument, type ContractFields } from '../../lib/documents'
+import { removeDocument, type ContractEvidence, type ContractFields } from '../../lib/documents'
 import {
   addMonths, evenSchedule, expandTemplate, milestonesFromContractRows, milestonesFromRules, round2,
   type MilestoneDraft, type MilestoneTemplate, type ScheduleRow,
@@ -102,6 +102,12 @@ export function GrantWizard({
   const [notes, setNotes] = useState('')
 
   const [contractPath, setContractPath] = useState<string | null>(null)
+  const [contractName, setContractName] = useState<string | null>(null)
+  // The contract's own words behind each header value, by field.
+  const [evidence, setEvidence] = useState<Record<string, ContractEvidence> | null>(null)
+  // The instalments came from the contract (vs typed in by hand).
+  const [scheduleFromContract, setScheduleFromContract] = useState(false)
+  const [confirmChecks, setConfirmChecks] = useState(false)
   // Null until a contract is read; then an editable digest of its terms.
   const [summary, setSummary] = useState<string | null>(null)
 
@@ -142,6 +148,9 @@ export function GrantWizard({
     setContractPath(null)
     setSummary(null)
     setScheduleRows(null)
+    setScheduleFromContract(false)
+    setContractName(null)
+    setEvidence(null)
     setMilestonesFromContract(false)
 
     const today = new Date()
@@ -241,11 +250,21 @@ export function GrantWizard({
 
     const rows = (f.tranches ?? []).filter((t) => t.amount != null || t.due_date)
     if (rows.length > 0) {
-      setScheduleRows(rows.map((t) => ({
-        due_date: asDate(t.due_date) ?? '',
-        amount: t.amount != null ? String(t.amount) : '',
-        condition_note: t.condition_note ?? '',
-      })))
+      setScheduleRows(rows.map((t) => {
+        const due = asDate(t.due_date) ?? ''
+        // How the date was arrived at, next to the contract's words.
+        const how = !due
+          ? 'no date in the contract; it falls on the start date until one is agreed'
+          : t.condition_note ? 'due date set to the last day of this window' : ''
+        const quote = t.source_quote ? `“${t.source_quote.trim()}”` : ''
+        return {
+          due_date: due,
+          amount: t.amount != null ? String(t.amount) : '',
+          condition_note: t.condition_note ?? '',
+          source: [quote, how].filter(Boolean).join(' — ') || undefined,
+        }
+      }))
+      setScheduleFromContract(true)
       filled.push(`${rows.length} instalments`)
     }
 
@@ -262,12 +281,29 @@ export function GrantWizard({
     }
 
     setSummary(f.summary?.trim() ?? '')
+    setEvidence(Object.fromEntries((f.evidence ?? []).filter((e) => e.quote).map((e) => [e.field, e])))
 
     if (filled.length === 0) {
       toast.error('Nothing usable was found in that document. Fill the terms in by hand.')
       return
     }
     toast.success(`Read ${filled.join(', ')}. Check it against the document.`)
+  }
+
+  /**
+   * While the contract is still being read: fill step 1 as each value comes
+   * in. The full read then applies everything (schedules, quotes, checks).
+   */
+  function applyPartial(f: Partial<ContractFields>) {
+    if (f.agreement_number) setAgreementNumber(f.agreement_number)
+    if (f.total_value != null && f.total_value > 0) setTotalValue(String(f.total_value))
+    if (f.currency && /^[A-Za-z]{3}$/.test(f.currency)) setCurrency(f.currency.toUpperCase())
+    const signed = asDate(f.signed_date ?? null)
+    const from = asDate(f.start_date ?? null)
+    const to = asDate(f.end_date ?? null)
+    if (signed) setSignedDate(signed)
+    if (from) setStartDate(from)
+    if (to) setEndDate(to)
   }
 
   /* ---- allocation helpers ---- */
@@ -304,10 +340,94 @@ export function GrantWizard({
   const allocated = allocations.reduce((s, a) => s + (Number(a.amount) || 0), 0)
   const scheduled = (scheduleRows ?? []).reduce((s, r) => s + (Number(r.amount) || 0), 0)
 
+  /* ---- consistency checks on what was read or typed (warnings, by step) ---- */
+
+  const checks: Array<{ step: number; text: string }> = []
+  const warn = (step: number, text: string) => checks.push({ step, text })
+  const outsideTerm = (d: string) => !!startDate && !!endDate && (d < startDate || d > endDate)
+  if (valueNum <= 0) warn(0, 'The committed value is empty or zero.')
+  if (startDate && endDate && endDate < startDate) warn(0, 'The end date is before the start date.')
+  if (signedDate && endDate && signedDate > endDate) warn(0, 'It was signed after the grant ends.')
+  if (allocations.length > 0 && Math.abs(allocated - valueNum) > 0.5) {
+    warn(1, `The allocations add up to ${formatMoney(allocated)}, not the committed ${formatMoney(valueNum)}.`)
+  }
+  if (scheduleRows) {
+    if (scheduleRows.length > 0 && Math.abs(scheduled - valueNum) > 0.5) {
+      warn(2, `The instalments add up to ${formatMoney(scheduled)}, not the committed ${formatMoney(valueNum)}.`)
+    }
+    scheduleRows.forEach((r, i) => {
+      if (!Number(r.amount)) warn(2, `Instalment ${i + 1} has no amount.`)
+      if (!r.due_date) warn(2, `Instalment ${i + 1} has no due date; it will fall on the start date.`)
+      else if (outsideTerm(r.due_date)) warn(2, `Instalment ${i + 1} is due on ${formatDate(r.due_date)}, outside the grant term.`)
+    })
+  }
+  milestones.filter((m) => m.include).forEach((m) => {
+    const name = m.title.trim() || 'A report'
+    if (!m.due_date) warn(3, `${name} has no due date, so it will not be saved.`)
+    else if (startDate && m.due_date < startDate) warn(3, `${name} is due before the grant starts.`)
+    else if (endDate && m.due_date > toISODate(addMonths(new Date(endDate), 6))) {
+      warn(3, `${name} is due more than six months after the grant ends.`)
+    }
+  })
+  const stepChecks = checks.filter((c) => c.step === step)
+
+  /* ---- the contract's own words, shown to the left of the wizard ---- */
+
+  const EVIDENCE_LABELS: Array<[string, string]> = [
+    ['agreement_number', 'Agreement number'], ['total_value', 'Committed value'], ['currency', 'Currency'],
+    ['signed_date', 'Signed date'], ['start_date', 'Start date'], ['end_date', 'End date'],
+    ['is_foreign_contribution', 'Foreign contribution (FCRA)'], ['social_media_mention', 'Public acknowledgement'],
+  ]
+  const sources: Array<{ label: string; text: string; page?: number | null }> = []
+  if (step === 0 && evidence) {
+    for (const [key, label] of EVIDENCE_LABELS) {
+      const e = evidence[key]
+      if (!e?.quote) continue
+      // Checked in code, not left to the prompt: an FCRA quote that never
+      // mentions FCRA or anything foreign means the value was a judgement.
+      const inferred = key === 'is_foreign_contribution'
+        && !/fcra|foreign|overseas|outside india|usd|eur|gbp|chf|sgd|\$/i.test(e.quote)
+      sources.push({
+        label: inferred ? `${label} — inferred, the contract doesn't mention FCRA` : label,
+        text: `“${e.quote.replace(/^Inferred from the donor's address:\s*/i, '')}”`,
+        page: e.page,
+      })
+    }
+  }
+  if (step === 1 && evidence?.programs?.quote) {
+    sources.push({ label: 'Programs', text: `“${evidence.programs.quote}”`, page: evidence.programs.page })
+  }
+  if (step === 2 && scheduleRows && scheduleFromContract) {
+    scheduleRows.forEach((r, i) => { if (r.source) sources.push({ label: `Instalment ${i + 1}`, text: r.source }) })
+  }
+  if (step === 3 && milestonesFromContract) {
+    // Rows laid out from one rule share its words: shown once, with a count.
+    const groups = new Map<string, { label: string; count: number }>()
+    for (const m of milestones) {
+      if (!m.source) continue
+      const g = groups.get(m.source)
+      if (g) g.count += 1
+      else groups.set(m.source, { label: m.title.split(' · ')[0] || 'Report', count: 1 })
+    }
+    for (const [text, g] of groups) sources.push({ label: g.count > 1 ? `${g.label} (${g.count} rows)` : g.label, text })
+  }
+  const sidePanel = sources.length > 0 ? (
+    <div className="evidence">
+      <div className="tn-micro">From the contract</div>
+      {sources.map((x, i) => (
+        <div key={i} className="evidence__item">
+          <div className="evidence__label">{x.label}{x.page ? <span className="faint tn-num"> · p. {x.page}</span> : null}</div>
+          <div className="evidence__text">{x.text}</div>
+        </div>
+      ))}
+    </div>
+  ) : undefined
+
   /* ---- commit ---- */
 
-  async function create() {
+  async function create(confirmed = false) {
     if (!organisationId) { toast.error('Pick the donor company.'); setStep(0); return }
+    if (checks.length > 0 && !confirmed) { setConfirmChecks(true); return }
     if (!signedDate || !startDate || !endDate) { toast.error('Signed date and term are required.'); setStep(0); return }
     if (endDate < startDate) { toast.error('The end date cannot precede the start date.'); setStep(0); return }
     // From a deal the owner is a team member (recorded on the deal too);
@@ -474,6 +594,7 @@ export function GrantWizard({
       title={opportunity ? `Won · ${opportunity.name}` : 'Add grant'}
       onClose={abandon}
       width={640}
+      side={sidePanel}
       footer={
         <>
           <Button variant="ghost" onClick={abandon} disabled={busy}>{fromDeal ? 'Finish later' : 'Cancel'}</Button>
@@ -483,7 +604,7 @@ export function GrantWizard({
             </Button>
           ) : null}
           {isLast ? (
-            <Button onClick={() => void create()} disabled={busy}>
+            <Button onClick={() => void create(false)} disabled={busy}>
               {busy ? 'Creating…' : 'Create grant'}
             </Button>
           ) : (
@@ -502,6 +623,12 @@ export function GrantWizard({
 
       {loadingPrefill ? <Skeleton height={200} /> : (
         <div className="stack">
+          {stepChecks.length > 0 ? (
+            <div className="wizwarn" role="status">
+              <div className="tn-micro">Check these</div>
+              <ul>{stepChecks.map((c, i) => <li key={i}>{c.text}</li>)}</ul>
+            </div>
+          ) : null}
           {step === 0 ? (
             <>
               {fromDeal ? null : (
@@ -513,8 +640,10 @@ export function GrantWizard({
               )}
               <ContractUpload
                 path={contractPath}
-                onAttached={(p) => setContractPath(p)}
+                fileName={contractName}
+                onAttached={(p, name) => { setContractPath(p); setContractName(name) }}
                 onExtracted={applyContract}
+                onPartial={applyPartial}
               />
               {summary !== null ? (
                 <Textarea
@@ -708,8 +837,8 @@ export function GrantWizard({
             scheduleRows ? (
               <>
                 <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <span className="tn-micro">Read from the contract</span>
-                  <Button size="sm" variant="secondary" onClick={() => setScheduleRows(null)}>
+                  <span className="tn-micro">{scheduleFromContract ? 'Read from the contract' : 'Instalments'}</span>
+                  <Button size="sm" variant="secondary" onClick={() => { setScheduleRows(null); setScheduleFromContract(false) }}>
                     Split evenly instead
                   </Button>
                 </div>
@@ -748,6 +877,13 @@ export function GrantWizard({
                     </Button>
                   </div>
                 ))}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setScheduleRows((p) => [...(p ?? []), { due_date: '', amount: '', condition_note: '' }])}
+                >
+                  Add instalment
+                </Button>
                 <p className="tn-num muted">
                   {formatMoney(scheduled)} of {formatMoney(valueNum)} scheduled
                   {Math.abs(valueNum - scheduled) > 0.5
@@ -771,6 +907,13 @@ export function GrantWizard({
                     {formatMoney(valueNum / (Number(trancheCount) || 1))} per instalment.
                   </p>
                 ) : null}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => { setScheduleRows([{ due_date: '', amount: '', condition_note: '' }]); setScheduleFromContract(false) }}
+                >
+                  Enter instalments by hand
+                </Button>
               </>
             )
           ) : null}
@@ -839,6 +982,15 @@ export function GrantWizard({
           ) : null}
         </div>
       )}
+      <ConfirmDialog
+        open={confirmChecks}
+        title={`Create the grant with ${checks.length} ${checks.length === 1 ? 'thing' : 'things'} to check?`}
+        body={checks.slice(0, 4).map((c) => c.text).join(' ') + (checks.length > 4 ? ` And ${checks.length - 4} more.` : '')}
+        confirmLabel="Create anyway"
+        busy={busy}
+        onConfirm={() => { setConfirmChecks(false); void create(true) }}
+        onCancel={() => setConfirmChecks(false)}
+      />
     </Drawer>
   )
 }

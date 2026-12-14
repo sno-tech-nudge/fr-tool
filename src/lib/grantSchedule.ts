@@ -20,7 +20,13 @@ export function addMonths(d: Date, n: number) {
 }
 
 /** An instalment as the UI edits it — amount stays a string until submit. */
-export type ScheduleRow = { due_date: string; amount: string; condition_note: string }
+export type ScheduleRow = {
+  due_date: string
+  amount: string
+  condition_note: string
+  /** Why this row is here: the contract's words, and how a date was worked out. */
+  source?: string
+}
 
 export type EvenInstalment = { due_date: string; amount: number; amountInr: number }
 
@@ -53,6 +59,8 @@ export type MilestoneDraft = {
   title: string
   due_date: string
   include: boolean
+  /** Why this report is here: the contract's words, and how its date was worked out. */
+  source?: string
 }
 
 export type MilestoneTemplate = {
@@ -159,7 +167,7 @@ export function expandTemplate(t: MilestoneTemplate, start: string, end: string)
  * starts blank. Rows whose name carries no period get the one they cover.
  */
 export function milestonesFromContractRows(
-  rows: Array<{ title: string | null; due_date: string | null }>,
+  rows: Array<{ title: string | null; due_date: string | null; source_quote?: string | null }>,
 ): MilestoneDraft[] {
   return rows
     .filter((r) => r.title || r.due_date)
@@ -169,7 +177,8 @@ export function milestonesFromContractRows(
       const labelled = title && due && /^\d{4}-\d{2}-\d{2}$/.test(due) && !HAS_PERIOD.test(title)
         ? `${title} · ${coveredPeriod(due, stepFromTitle(title))}`
         : title
-      return { milestone_type_id: null, title: labelled, due_date: due, include: true }
+      const source = r.source_quote ? `“${r.source_quote.trim()}”` : undefined
+      return { milestone_type_id: null, title: labelled, due_date: due, include: true, source }
     })
 }
 
@@ -178,6 +187,7 @@ export type ReportingRule = {
   report: string | null
   frequency: string | null
   days_after_period_end: number | null
+  source_quote?: string | null
 }
 
 /**
@@ -186,18 +196,56 @@ export type ReportingRule = {
  * of days after the period ends (on its last day when the contract gives no
  * number). A one-off report falls due at the end of the term.
  */
+/** A report name's own words, without frequency words or filler. */
+function nameWords(name: string): Set<string> {
+  return new Set(name.toLowerCase()
+    .replace(/[^a-z ]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w && !/^(reports?|monthly|quarterly|half|yearly|annual(ly)?|the|a|an|and|of|with|along|on|for)$/.test(w)))
+}
+
+/**
+ * The same report is often mentioned in two places of one contract
+ * ("quarterly report", then "quarterly progress reports"), and the reader may
+ * list it twice. Two rules with the same frequency are one report when one
+ * name adds nothing the other lacks; the more descriptive name is kept.
+ */
+export function dedupeRules(rules: ReportingRule[]): ReportingRule[] {
+  const kept: ReportingRule[] = []
+  const inside = (x: Set<string>, y: Set<string>) => [...x].every((w) => y.has(w))
+  for (const r of rules) {
+    const words = nameWords(r.report ?? '')
+    const twin = kept.findIndex((k) => {
+      if (k.frequency !== r.frequency) return false
+      const other = nameWords(k.report ?? '')
+      return inside(words, other) || inside(other, words)
+    })
+    if (twin < 0) { kept.push(r); continue }
+    // Keep whichever name says more, and any number of days either one states.
+    const k = kept[twin]
+    const richer = words.size > nameWords(k.report ?? '').size ? r : k
+    kept[twin] = { ...richer, days_after_period_end: richer.days_after_period_end ?? k.days_after_period_end ?? r.days_after_period_end }
+  }
+  return kept
+}
+
 export function milestonesFromRules(rules: ReportingRule[], start: string, end: string): MilestoneDraft[] {
   if (!start || !end) return []
   const termStart = day(start)
   const termEnd = day(end)
   const out: MilestoneDraft[] = []
-  for (const r of rules) {
+  for (const r of dedupeRules(rules)) {
     const name = (r.report ?? '').trim()
     const step = STEP[r.frequency ?? '']
     if (!name || step === undefined) continue
     const after = Math.max(0, Math.round(r.days_after_period_end ?? 0))
+    // How the dates were worked out, said plainly next to the contract's words.
+    const how = step === 0
+      ? (after ? `due ${after} days after the term ends` : 'due when the term ends')
+      : `one per ${{ 1: 'month', 3: 'quarter', 6: 'half-year', 12: 'financial year' }[step]} across the term, ${after ? `due ${after} days after each period ends` : 'due on the last day of each period (the contract gives no number of days)'}`
+    const source = `${r.source_quote ? `“${r.source_quote.trim()}” — ` : ''}${how}`
     if (step === 0) {
-      out.push({ milestone_type_id: null, title: name, due_date: toISODate(plusDays(termEnd, after)), include: true })
+      out.push({ milestone_type_id: null, title: name, due_date: toISODate(plusDays(termEnd, after)), include: true, source })
       continue
     }
     let p = periodStartOn(termStart, step)
@@ -205,7 +253,7 @@ export function milestonesFromRules(rules: ReportingRule[], start: string, end: 
     while (p <= termEnd && guard++ < 60) {
       const next = addMonths(p, step)
       const due = plusDays(plusDays(next, -1), after)
-      out.push({ milestone_type_id: null, title: `${name} · ${periodLabel(p, step)}`, due_date: toISODate(due), include: true })
+      out.push({ milestone_type_id: null, title: `${name} · ${periodLabel(p, step)}`, due_date: toISODate(due), include: true, source })
       p = next
     }
   }

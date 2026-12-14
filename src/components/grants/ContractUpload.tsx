@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { FileText, RefreshCw, Trash2 } from 'lucide-react'
 import { Button, useToast } from '../ui'
 import {
-  CONTRACT_TYPES, MAX_CONTRACT_BYTES, extractContract, readableSize, removeDocument,
+  CONTRACT_TYPES, MAX_CONTRACT_BYTES, extractContractStream, readableSize, removeDocument,
   uploadDocument, type ContractFields,
 } from '../../lib/documents'
 
@@ -12,11 +12,15 @@ import {
  * often will), and "Read again" retries without uploading it again.
  */
 export function ContractUpload({
-  path, onAttached, onExtracted,
+  path, fileName = null, onAttached, onExtracted, onPartial,
 }: {
   path: string | null
+  /** The attached file's name, kept by the parent so it survives moving between steps. */
+  fileName?: string | null
   onAttached: (path: string | null, fileName: string | null) => void
   onExtracted: (fields: ContractFields) => void
+  /** Values as they are read, before the whole contract is done. */
+  onPartial?: (fields: Partial<ContractFields>) => void
 }) {
   const toast = useToast()
   const [name, setName] = useState<string | null>(null)
@@ -28,7 +32,7 @@ export function ContractUpload({
   async function read(stored: string) {
     setBusy('read')
     try {
-      onExtracted(await extractContract(stored))
+      onExtracted(await extractContractStream(stored, (f) => onPartial?.(f)))
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not read that contract.')
     } finally {
@@ -110,10 +114,10 @@ export function ContractUpload({
       <div className="row" style={{ gap: 'var(--space-3)', alignItems: 'center' }}>
         <FileText size={15} style={{ flex: 'none' }} />
         <span
-          title={name ?? undefined}
+          title={name ?? fileName ?? undefined}
           style={{ flex: '1 1 auto', minWidth: 0, overflowWrap: 'anywhere', fontSize: 'var(--text-sm)' }}
         >
-          {name ?? 'Contract attached'}
+          {name ?? fileName ?? 'Contract attached'}
         </span>
         {size > 0 ? (
           <span className="faint tn-num" style={{ flex: 'none', whiteSpace: 'nowrap', fontSize: 'var(--text-sm)' }}>

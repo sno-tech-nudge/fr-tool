@@ -296,7 +296,7 @@ export function useToast(): ToastApi {
    Drawer — right-hand side panel for detail/edit without a route change
    ============================================================ */
 export function Drawer({
-  open, title, onClose, footer, children, width = 460,
+  open, title, onClose, footer, children, width = 460, side,
 }: {
   open: boolean
   title: string
@@ -304,6 +304,8 @@ export function Drawer({
   footer?: React.ReactNode
   children: React.ReactNode
   width?: number
+  /** An extra panel shown to the drawer's left (laptops only), e.g. sources. */
+  side?: React.ReactNode
 }) {
   useEffect(() => {
     if (!open) return
@@ -315,6 +317,11 @@ export function Drawer({
   if (!open) return null
   return (
     <div className="scrim scrim--drawer" role="presentation" onClick={onClose}>
+      {side ? (
+        <div className="drawer__side" style={{ right: width }} onClick={(e) => e.stopPropagation()}>
+          {side}
+        </div>
+      ) : null}
       <aside
         className="drawer"
         role="dialog"

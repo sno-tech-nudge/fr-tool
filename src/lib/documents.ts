@@ -36,16 +36,21 @@ export type ContractTranche = {
   due_date: string | null
   amount: number | null
   condition_note: string | null
+  /** The document's own words for this payment. */
+  source_quote?: string | null
 }
 
 export type ContractMilestone = {
   title: string | null
   due_date: string | null
+  source_quote?: string | null
 }
+
+/** Where a value came from: the document's own words, and the page. */
+export type ContractEvidence = { field: string; quote: string | null; page: number | null }
 
 export type ContractFields = {
   agreement_number: string | null
-  donor_name: string | null
   total_value: number | null
   currency: string | null
   signed_date: string | null
@@ -57,13 +62,16 @@ export type ContractFields = {
   /** The reporting/communication timeline — e.g. an Annexure of report names and due dates. */
   reporting_milestones: ContractMilestone[]
   /** Reporting stated as a rule without dates ("quarterly, within 15 days of quarter end"). */
-  reporting_rules?: Array<{ report: string | null; frequency: string | null; days_after_period_end: number | null }>
+  reporting_rules?: Array<{
+    report: string | null; frequency: string | null; days_after_period_end: number | null; source_quote?: string | null
+  }>
+  /** A short quote behind each header value, for the person checking it. */
+  evidence?: ContractEvidence[]
 
   /** True when the agreement mentions social media publicity, even if subject to approval. */
   social_media_mention: boolean | null
   /** Bulleted plain-text digest of the terms that matter, boilerplate left out. */
   summary: string | null
-  notes: string | null
 }
 
 function extensionOf(file: File): string {
@@ -131,3 +139,54 @@ export const extractContactCard = (path: string) =>
 
 export const extractContract = (path: string) =>
   invokeExtract<ContractFields>('contract', path)
+
+/**
+ * Reads a contract as a stream: `onPartial` gets whatever is complete so far
+ * (every few hundred milliseconds), and the promise resolves with the full
+ * result. supabase.functions.invoke waits for the whole answer, so this reads
+ * the function's response line by line instead.
+ */
+export async function extractContractStream(
+  path: string,
+  onPartial: (fields: Partial<ContractFields>) => void,
+): Promise<ContractFields> {
+  const { data: { session } } = await supabase.auth.getSession()
+  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/fr-extract`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
+      Authorization: `Bearer ${session?.access_token ?? ''}`,
+    },
+    body: JSON.stringify({ kind: 'contract', path, stream: true }),
+  })
+  if (!res.ok || !res.body) {
+    let msg = `The extraction service could not be reached (HTTP ${res.status}).`
+    try { const b = await res.json() as { error?: string }; if (b?.error) msg = b.error } catch { /* not JSON */ }
+    throw new Error(msg)
+  }
+  const reader = res.body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  let final: ContractFields | null = null
+  let failure: string | null = null
+  const handle = (line: string) => {
+    if (!line.trim()) return
+    let e: { type?: string; fields?: unknown; error?: string }
+    try { e = JSON.parse(line) } catch { return }
+    if (e.type === 'partial' && e.fields) onPartial(e.fields as Partial<ContractFields>)
+    else if (e.type === 'done' && e.fields) final = e.fields as ContractFields
+    else if (e.type === 'error') failure = e.error ?? 'Nothing could be read from that file.'
+  }
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buf += dec.decode(value, { stream: true })
+    let nl: number
+    while ((nl = buf.indexOf('\n')) >= 0) { handle(buf.slice(0, nl)); buf = buf.slice(nl + 1) }
+  }
+  handle(buf)
+  if (failure) throw new Error(failure)
+  if (!final) throw new Error('The reading stopped before it finished. Try again.')
+  return final
+}
