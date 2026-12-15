@@ -4,7 +4,7 @@ import { DOCS_BUCKET, readableSize } from './documents'
 /** The team's six document groups, in the order people look for them. */
 export const DOC_TYPES = ['MoU', 'Proposal', 'Budget', 'Receipt', 'Report', 'Other documents'] as const
 
-export const MAX_DEAL_DOC_BYTES = 25 * 1024 * 1024
+export const MAX_DEAL_DOC_BYTES = 35 * 1024 * 1024
 
 export type DealDocument = {
   id: string
@@ -17,7 +17,7 @@ export type DealDocument = {
 export function checkFile(file: File, allowed: string[]): string | null {
   const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
   if (!allowed.includes(ext)) return `${file.name}: this file type isn't accepted.`
-  if (file.size > MAX_DEAL_DOC_BYTES) return `${file.name} is ${readableSize(file.size)}. Keep each file under 25 MB.`
+  if (file.size > MAX_DEAL_DOC_BYTES) return `${file.name} is ${readableSize(file.size)}. Keep each file under ${MAX_DEAL_DOC_BYTES / (1024 * 1024)} MB.`
   return null
 }
 
