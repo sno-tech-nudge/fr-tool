@@ -4,7 +4,7 @@ import { DOCS_BUCKET, readableSize } from './documents'
 /** The team's six document groups, in the order people look for them. */
 export const DOC_TYPES = ['MoU', 'Proposal', 'Budget', 'Receipt', 'Report', 'Other documents'] as const
 
-export const MAX_DEAL_DOC_BYTES = 35 * 1024 * 1024
+export const MAX_DEAL_DOC_BYTES = 40 * 1024 * 1024
 
 export type DealDocument = {
   id: string
