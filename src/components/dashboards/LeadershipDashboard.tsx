@@ -365,7 +365,7 @@ export function LeadershipDashboard({
 
   return (
     <div className="stack">
-      {shown('kpis') ? <div className="kpirow kpirow--compact">
+      {shown('kpis') ? <div className="kpirow kpirow--compact" data-widget="kpis">
         <Kpi
           compact
           label="Open pipeline"
@@ -397,7 +397,7 @@ export function LeadershipDashboard({
       </div> : null}
 
       <div className="chartgrid">
-        {shown('stage') ? <ChartCard
+        {shown('stage') ? <ChartCard widget="stage"
           title="Open pipeline by stage"
           data={byStage}
           emptyBody="No open deals match these filters."
@@ -418,7 +418,7 @@ export function LeadershipDashboard({
           />
         </ChartCard> : null}
 
-        {shown('category') ? <ChartCard
+        {shown('category') ? <ChartCard widget="category"
           title="Open pipeline by capital category"
           data={data?.byCategory ?? null}
           emptyBody="No open deals match these filters."
@@ -427,7 +427,7 @@ export function LeadershipDashboard({
           <Donut data={data?.byCategory ?? []} centerLabel="Open" />
         </ChartCard> : null}
 
-        {shown('program') ? <ChartCard
+        {shown('program') ? <ChartCard widget="program"
           title="Open pipeline by program"
           subtitle={programCoverage}
           data={data?.byProgram ?? null}
@@ -436,7 +436,7 @@ export function LeadershipDashboard({
           <HBar data={data?.byProgram ?? []} valueLabel="open" />
         </ChartCard> : null}
 
-        {shown('geography') ? <ChartCard
+        {shown('geography') ? <ChartCard widget="geography"
           title="Open pipeline by geography"
           data={data?.byGeography ?? null}
           emptyBody="No open deals match these filters."
@@ -444,7 +444,7 @@ export function LeadershipDashboard({
           <HBar data={data?.byGeography ?? []} valueLabel="open" />
         </ChartCard> : null}
 
-        {shown('fy') ? <ChartCard
+        {shown('fy') ? <ChartCard widget="fy"
           title="Pipeline by fiscal year"
           data={data?.byFy ?? null}
           emptyBody="No deals match these filters."
@@ -452,7 +452,7 @@ export function LeadershipDashboard({
           <GroupedVBar data={data?.byFy ?? []} series={FY_SERIES} />
         </ChartCard> : null}
 
-        {shown('winrate') ? <section className="card stack">
+        {shown('winrate') ? <section className="card stack" data-widget="winrate">
           <div>
             <div className="tn-micro">Win rate by capital category</div>
           </div>
@@ -489,7 +489,7 @@ export function LeadershipDashboard({
         </section> : null}
       </div>
 
-      {shown('largest') ? <section className="card stack">
+      {shown('largest') ? <section className="card stack" data-widget="largest">
         <div className="tn-micro">Largest open deals</div>
         {!data ? (
           <TableSkeleton rows={5} cols={5} />

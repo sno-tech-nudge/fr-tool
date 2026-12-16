@@ -551,7 +551,7 @@ export function MoneyDashboard({
 
   return (
     <div className="stack">
-      {shown('kpis') ? <div className="kpirow kpirow--compact kpirow--six">
+      {shown('kpis') ? <div className="kpirow kpirow--compact kpirow--six" data-widget="kpis">
         <Kpi
           compact
           label="Committed"
@@ -603,7 +603,7 @@ export function MoneyDashboard({
         </div>
       ) : null}
 
-      {shown('collections_q') ? <section className="card stack">
+      {shown('collections_q') ? <section className="card stack" data-widget="collections_q">
         <div>
           <div className="tn-micro">Collections by quarter</div>
           <p className="chartsub tn-num">{data ? data.quartersFy : ''}</p>
@@ -641,7 +641,7 @@ export function MoneyDashboard({
         )}
       </section> : null}
 
-      {shown('delayed') ? <section className="card stack">
+      {shown('delayed') ? <section className="card stack" data-widget="delayed">
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
           <div className="tn-micro">Delayed payments</div>
           <Select value={aging} onChange={(e) => setAging(e.currentTarget.value as Aging)}>
@@ -699,7 +699,7 @@ export function MoneyDashboard({
 
       {shown('movement') ? <MovementTable filters={filters} sheetsRef={movementSheets} /> : null}
 
-      {shown('cashin') ? <ChartCard
+      {shown('cashin') ? <ChartCard widget="cashin"
         title="Cash in, next 12 months"
         // Empty months are kept so gaps in the calendar stay visible — but if
         // every month is empty there is no calendar, just a bare axis.
@@ -710,7 +710,7 @@ export function MoneyDashboard({
         <VBar data={data?.cashIn ?? []} valueLabel="due" />
       </ChartCard> : null}
 
-      {shown('committed') ? <ChartCard
+      {shown('committed') ? <ChartCard widget="committed"
         title="Committed vs received"
         data={committedVsReceived}
         emptyBody="No grants match these filters."
@@ -728,7 +728,7 @@ export function MoneyDashboard({
         <GroupedHBar data={committedVsReceived ?? []} />
       </ChartCard> : null}
 
-      {shown('collection') ? <section className="card stack">
+      {shown('collection') ? <section className="card stack" data-widget="collection">
         <div>
           <div className="tn-micro">Collection by grant</div>
           <p className="chartsub tn-num">
@@ -801,7 +801,7 @@ export function MoneyDashboard({
       </section> : null}
 
       {shown('fcra_fy') || shown('fcra_bank') ? <div className="chartgrid">
-        {shown('fcra_fy') ? <ChartCard
+        {shown('fcra_fy') ? <ChartCard widget="fcra_fy"
           title="FCRA receipts by fiscal year"
           data={data?.fcraByFy ?? null}
           emptyBody="No foreign contribution has been received yet."
@@ -809,7 +809,7 @@ export function MoneyDashboard({
           <VBar data={data?.fcraByFy ?? []} valueLabel="received" />
         </ChartCard> : null}
 
-        {shown('fcra_bank') ? <ChartCard
+        {shown('fcra_bank') ? <ChartCard widget="fcra_bank"
           title="FCRA receipts by bank"
           data={data?.banks ?? null}
           emptyBody="Money received will be split by receiving entity here."

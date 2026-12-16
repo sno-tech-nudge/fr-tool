@@ -2095,7 +2095,7 @@ input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; marg
 .reportrow + .reportrow { border-top: var(--border-width) solid var(--border); }
 .reportrow__name { margin-right: auto; font-weight: 500; }
 
-.rb__bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-4); }
+.rb__bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-4); padding-right: 60px; /* clear of the notification bell */ }
 .rb__bar .backlink { margin: 0 var(--space-2) 0 0; }
 .rb__name {
   flex: 1 1 220px; min-width: 0; padding: 4px 6px; border: var(--border-width) solid transparent; border-radius: var(--radius-sm);
@@ -2108,49 +2108,152 @@ input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; marg
 .rb__panel {
   position: sticky; top: var(--space-4); padding: var(--space-4); border-radius: var(--radius-md);
   background: var(--surface-card); border: var(--border-width) solid var(--border);
-  max-height: calc(100vh - 120px); overflow: auto;
+  max-height: calc(100vh - 120px); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin;
 }
 .rb__paneltitle { font-weight: 500; color: var(--text); }
-.rb__pick {
-  padding: 6px var(--space-2); border: var(--border-width) solid var(--border); border-radius: var(--radius-sm);
-  background: var(--surface-paper); text-align: left; cursor: pointer;
-  font-family: var(--font-sans); font-size: var(--text-sm); color: var(--text);
+/* ---------- Report builder: tools on the left, one page in the middle, pages below ---------- */
+.rb__tools { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.rb__tool {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px var(--space-2);
+  border: var(--border-width) solid var(--border); border-radius: var(--radius-sm); background: var(--surface-paper);
+  font-family: var(--font-sans); font-size: var(--text-sm); color: var(--text); cursor: pointer; text-align: left;
 }
-.rb__pick:hover { border-color: var(--brown-400); }
-.rb__canvas { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.rb__tool:hover { border-color: var(--brown-400); }
+.rb__tool--wide { grid-column: 1 / -1; flex-direction: row; align-items: center; }
+.rb__settings { gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-4); border-top: var(--border-width) solid var(--border); }
+.rb__stage { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); min-width: 0; }
 
-/* A slide: 16:9, brand bar on top, its blocks in an automatic grid. */
-.rbslide {
-  position: relative; aspect-ratio: 16 / 9; overflow: hidden; cursor: pointer;
-  background: #fff; border: var(--border-width) solid var(--border); border-top: 8px solid var(--brown-700);
-  border-radius: 0; padding: var(--space-4);
+/* A page: fixed size (16:9 slide, or A4), its elements stacked and wrapping side by side. */
+/* Laid out at a fixed size (set inline) and shrunk to fit with zoom. */
+.rbpage { position: relative; flex: none; box-sizing: border-box; background: #fff; border: var(--border-width) solid var(--border); overflow: hidden; }
+.rbpage[data-format='slides'] { border-top: 8px solid var(--brown-700); }
+.rbpage__body {
+  display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--space-4);
+  height: 100%; box-sizing: border-box; padding: var(--space-6); overflow: hidden;
 }
-.rbslide[data-current='true'] { box-shadow: 0 0 0 1px var(--brown-400); }
-.rbslide__grid { display: grid; gap: var(--space-3); height: 100%; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); }
-.rbslide[data-count='2'] .rbslide__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.rbslide[data-count='3'] .rbslide__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.rbslide[data-count='4'] .rbslide__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.rbslide__empty { display: flex; align-items: center; color: var(--text-muted); font-size: var(--text-sm); }
-.rbslide__num { position: absolute; right: var(--space-2); bottom: 4px; font-size: 11px; color: var(--text-muted); }
-/* Graphs shrink to fit as a slide fills up. */
-.rbslide[data-count='2'] .rbgraph { zoom: 0.72; }
-.rbslide[data-count='3'] .rbgraph { zoom: 0.6; }
-.rbslide[data-count='4'] .rbgraph { zoom: 0.52; }
+.rbpage__empty { color: var(--text-muted); font-size: var(--text-sm); }
+.rbpage__full { align-self: stretch; font-size: var(--text-xs); color: #8a6a2a; }
 
-.rbblock { position: relative; min-height: 0; overflow: hidden; border-radius: var(--radius-sm); cursor: pointer; }
-.rbblock[data-selected='true'] { outline: 2px solid var(--brown-700); outline-offset: 2px; }
-/* A graph in a report is a picture of the dashboard card: no card frame, no links. */
+/* An element: its width is a share of the page; the gaps are taken out so shares add up. */
+.rbel {
+  position: relative; min-width: 0; box-sizing: border-box;
+  flex: 0 0 calc(var(--w) * 1% - var(--space-4) * (1 - var(--w) / 100));
+  border-radius: var(--radius-sm); outline: 1px dashed transparent; outline-offset: 6px; cursor: default;
+}
+.rbel:hover { outline-color: var(--border); }
+.rbel[data-selected='true'] { outline: 1px dashed var(--brown-500); }
+.rbel[data-dragging='true'] { opacity: 0.35; }
+.rbel[data-over='true'] { outline: 2px solid var(--brown-400); }
+/* A fixed height clips the content, never the element's own handles and buttons. */
+.rbel[data-sized='true'] .rbel__content { height: 100%; overflow: hidden; }
+.rbel__tools { position: absolute; top: -18px; right: -6px; z-index: 3; display: flex; gap: 4px; opacity: 0; transition: opacity 120ms ease; }
+.rbel:hover .rbel__tools, .rbel[data-selected='true'] .rbel__tools { opacity: 1; }
+.rbel__tool {
+  display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-sm);
+  background: var(--brown-700); color: #fff; cursor: pointer;
+}
+.rbel__tool:hover { background: var(--brown-800, #4d2c23); }
+.rbel__tool--grip { cursor: grab; touch-action: none; }
+.rbel__h { position: absolute; z-index: 3; background: var(--brown-700); border-radius: 2px; }
+.rbel__h--x { top: 50%; right: -9px; width: 5px; height: 28px; transform: translateY(-50%); cursor: ew-resize; }
+.rbel__h--y { left: 50%; bottom: -9px; width: 28px; height: 5px; transform: translateX(-50%); cursor: ns-resize; }
+.rbel__h--xy { right: -10px; bottom: -10px; width: 9px; height: 9px; cursor: nwse-resize; }
+.rbel__size {
+  position: absolute; right: 0; bottom: -34px; z-index: 4; padding: 2px 8px; border-radius: var(--radius-sm);
+  background: var(--brown-700); color: #fff; font-size: 11px; white-space: nowrap;
+}
+.rbel__title { font-size: 1.75rem; font-weight: 300; line-height: 1.2; color: var(--brown-700); outline: none; }
+.rbel__heading { font-size: 1.1rem; font-weight: 500; color: var(--brown-700); margin-bottom: var(--space-2); outline: none; }
+.rbel__text { font-size: var(--text-sm); line-height: 1.6; white-space: pre-wrap; color: var(--text); outline: none; min-height: 1.6em; }
+.rbel [data-empty='true']::before { content: attr(data-placeholder); color: var(--text-faint, #b88e7f); pointer-events: none; }
+.rbel__img { display: block; width: 100%; height: auto; object-fit: contain; }
+.rbel[data-sized='true'] .rbel__img { height: 100%; }
+.rbel__imgwait { height: 120px; background: var(--surface-paper); border-radius: var(--radius-sm); }
+/* A graph in a report is a picture of the dashboard card: no card frame, no clicks inside,
+   and none of the dashboard's notes or warnings, only the graph itself. */
 .rbgraph > * { pointer-events: none; }
+.rbgraph :not([data-widget]):not([data-widget] *):not(:has([data-widget])) { display: none; }
 .rbgraph .card { border: 0; box-shadow: none; padding: 0; background: transparent; }
-.rbtext__title { font-size: 1.15rem; font-weight: 500; color: var(--brown-700); margin-bottom: var(--space-2); }
-.rbtext__body { white-space: pre-wrap; font-size: var(--text-sm); color: var(--text); line-height: 1.6; }
-
-/* Document format: one flowing page. */
-.rbdoc {
-  display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-6);
-  background: #fff; border: var(--border-width) solid var(--border);
+.rbgraph[data-size='m'] { zoom: 0.78; }
+.rbgraph[data-size='s'] { zoom: 0.62; }
+.rbel[data-sized='true'] .rbgraph { height: 100%; overflow: hidden; }
+.rbdragchip {
+  display: inline-block; padding: 6px 12px; border-radius: var(--radius-sm); background: var(--brown-700); color: #fff;
+  font-size: var(--text-sm); box-shadow: 0 4px 14px rgba(105, 61, 48, 0.25); cursor: grabbing;
 }
-.rbdoc .rbblock { overflow: visible; }
+
+/* Pages along the bottom, as outlines of what is on them: a slim bar fixed at the bottom
+   that grows to full size on hover, or while an element is dragged onto it. */
+.rbstrip { position: sticky; bottom: 0; z-index: 5; align-self: stretch; height: 58px; }
+.rbstrip__inner {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; gap: var(--space-2);
+  overflow-x: auto; padding: 8px 6px 4px; background: var(--surface-paper, #f6f2ec);
+  border-top: var(--border-width) solid var(--border); transition: box-shadow 160ms ease;
+}
+.rbstrip:hover .rbstrip__inner, .rbstrip[data-expanded='true'] .rbstrip__inner { box-shadow: 0 -8px 20px rgba(54, 32, 26, 0.08); padding-top: 12px; }
+.rbthumb { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rbthumb__page {
+  display: block; padding: 0; border: var(--border-width) solid var(--border); border-radius: 3px;
+  background: #fff; cursor: pointer; overflow: hidden; transition: width 160ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.rbthumb[data-format='slides'] .rbthumb__page { width: 56px; aspect-ratio: 16 / 9; }
+.rbthumb[data-format='document'] .rbthumb__page { width: 24px; aspect-ratio: 210 / 297; }
+.rbstrip:hover .rbthumb[data-format='slides'] .rbthumb__page,
+.rbstrip[data-expanded='true'] .rbthumb[data-format='slides'] .rbthumb__page { width: 112px; }
+.rbstrip:hover .rbthumb[data-format='document'] .rbthumb__page,
+.rbstrip[data-expanded='true'] .rbthumb[data-format='document'] .rbthumb__page { width: 66px; }
+.rbthumb__page:hover { border-color: var(--brown-400); }
+.rbthumb[data-current='true'] .rbthumb__page { border-color: var(--brown-700); box-shadow: 0 0 0 1px var(--brown-700); }
+.rbthumb[data-over='true'] .rbthumb__page { box-shadow: 0 0 0 2px var(--brown-400); }
+.rbthumb__sheet { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px; height: 100%; box-sizing: border-box; padding: 3px; }
+.rbstrip:hover .rbthumb__sheet, .rbstrip[data-expanded='true'] .rbthumb__sheet { gap: 3px; padding: 6px; }
+.rbthumb__el { flex: 0 0 calc(var(--w) * 1% - 3px * (1 - var(--w) / 100)); border-radius: 1px; background: var(--taupe-300, #ddd0cc); }
+.rbthumb__el[data-kind='title'] { background: var(--brown-400, #b88e7f); }
+.rbthumb__el[data-kind='graph'] { background: var(--brown-300, #cda99c); }
+.rbthumb__num { font-size: 11px; color: var(--text-muted); }
+.rbthumb__delete {
+  position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0;
+  border: var(--border-width) solid var(--border); border-radius: 50%; background: #fff; color: var(--brown-700);
+  cursor: pointer; opacity: 0; transition: opacity 120ms ease;
+}
+.rbthumb:hover .rbthumb__delete, .rbthumb__delete:focus-visible { opacity: 1; }
+.rbstrip:not(:hover):not([data-expanded='true']) .rbthumb__delete { display: none; }
+.rbthumb--add .rbthumb__page { display: grid; place-items: center; border-style: dashed; color: var(--text-muted); }
+
+/* The graph picker: every dashboard graph as a live preview; hover shows +. */
+.rbpicker {
+  display: flex; flex-direction: column; width: min(1180px, 94vw); height: min(86vh, 900px);
+  background: var(--surface-paper, #f6f2ec); border-radius: var(--radius-md); overflow: hidden;
+  box-shadow: 0 10px 40px rgba(54, 32, 26, 0.25);
+}
+.rbpicker__head { display: flex; align-items: baseline; gap: var(--space-5); padding: var(--space-3) var(--space-5); border-bottom: var(--border-width) solid var(--border); background: var(--surface-card); }
+.rbpicker__title { font-size: 1.1rem; font-weight: 500; color: var(--text); }
+.rbpicker__tabs { margin: 0; border-bottom: 0; }
+.rbpicker__close { align-self: center; margin-left: auto; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); cursor: pointer; }
+.rbpicker__close:hover { background: var(--surface-paper); color: var(--text); }
+.rbpicker__body { position: relative; flex: 1; overflow: auto; padding: var(--space-5); }
+/* Every graph becomes an equal tile in a three-column grid: the dashboards' own rows and
+   wrappers step aside (display: contents), and each tile shows the top of its graph. */
+.rbpicker__stage { zoom: 0.62; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; align-items: stretch; }
+.rbpicker__stage :not([data-widget]):has([data-widget]) { display: contents; }
+/* Anything that is not a graph (notes, warnings) is left out of the picker. */
+.rbpicker__stage :not([data-widget]):not([data-widget] *):not(:has([data-widget])) { display: none; }
+.rbpicker__stage [data-widget] {
+  height: 360px; margin: 0; box-sizing: border-box; overflow: hidden; cursor: pointer;
+  background: var(--surface-card, #fff); border: var(--border-width) solid var(--border); border-radius: var(--radius-md); padding: var(--space-4);
+}
+.rbpicker__stage [data-widget].kpirow { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: var(--space-3); }
+.rbpicker__stage * { scrollbar-width: none; }
+.rbpicker__stage *::-webkit-scrollbar { display: none; }
+.rbpicker__hover {
+  position: absolute; z-index: 2; display: grid; place-items: center; pointer-events: none;
+  border: 2px solid var(--brown-700); border-radius: var(--radius-md); background: rgba(105, 61, 48, 0.08);
+}
+.rbpicker__plus { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--brown-700); color: #fff; box-shadow: 0 2px 8px rgba(54, 32, 26, 0.3); }
+
+/* Off screen while a PDF is made: every page drawn at a fixed width. */
+.rbexport { position: fixed; left: -12000px; top: 0; width: max-content; display: flex; flex-direction: column; gap: 24px; }
+.rbexport .rbel { outline: 0; }
 
 /* ---------- Toggle: a small on/off switch beside its label ---------- */
 .toggle { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; user-select: none; height: 36px; white-space: nowrap; }
@@ -2196,3 +2299,14 @@ html:not([data-app-shell="pwa"]) .filterbar__withtoggle > .toggle { position: ab
 html:not([data-app-shell="pwa"]) .filterbar--fit > .field > :not(.field__label),
 html:not([data-app-shell="pwa"]) .filterbar--fit .multiselect,
 html:not([data-app-shell="pwa"]) .filterbar--fit .multiselect__button { width: 100% !important; min-width: 0 !important; }
+
+/* Report builder zoom: magnifier − / size / magnifier +, and the scrolling page area. */
+.rb__zoom { display: inline-flex; align-items: center; border: var(--border-width) solid var(--border); border-radius: var(--radius-sm); background: var(--surface-card); height: 34px; }
+.rb__zoombtn, .rb__zoomval {
+  display: grid; place-items: center; height: 100%; padding: 0 8px; border: 0; background: none;
+  font-family: var(--font-sans); color: var(--text); cursor: pointer;
+}
+.rb__zoombtn:hover:not(:disabled), .rb__zoomval:hover { background: var(--surface-paper); }
+.rb__zoombtn:disabled { color: var(--text-faint, #b88e7f); cursor: default; }
+.rb__zoomval { min-width: 48px; font-size: var(--text-sm); border-left: var(--border-width) solid var(--border); border-right: var(--border-width) solid var(--border); }
+.rbpage__scroll { align-self: stretch; display: flex; justify-content: safe center; align-items: safe flex-start; overflow: auto; scrollbar-width: thin; }

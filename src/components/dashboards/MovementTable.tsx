@@ -63,7 +63,7 @@ export function MovementTable({
   }, [rows, span, sheetsRef])
 
   return (
-    <section className="card stack">
+    <section className="card stack" data-widget="movement">
       <div>
         <div className="tn-micro">Pipeline movement</div>
         <p className="chartsub tn-num">{span}{test ? ' · test data' : ''}</p>

@@ -79,9 +79,11 @@ function CountTooltip({ active, payload, label, valueLabel }: {
 }
 
 export function ChartCard({
-  title, subtitle, loading, data, height = 260, emptyBody, actions, fill, children,
+  title, subtitle, loading, data, height = 260, emptyBody, actions, fill, children, widget,
 }: {
   title: string
+  /** The card's dashboard key, so the report builder's picker can find it. */
+  widget?: string
   subtitle?: string
   loading?: boolean
   /** When empty (and not loading) the card shows its empty state instead. */
@@ -99,7 +101,7 @@ export function ChartCard({
   children: React.ReactNode
 }) {
   return (
-    <section className="card stack">
+    <section className="card stack" data-widget={widget}>
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
         <div>
           <div className="tn-micro">{title}</div>
