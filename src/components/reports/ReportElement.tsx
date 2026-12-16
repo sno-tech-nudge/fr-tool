@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { GripVertical, Trash2 } from 'lucide-react'
 import { GraphBlock } from './graphs'
@@ -137,10 +137,52 @@ function ElementContent({
       ? <img className="rbel__img" src={imageUrl} alt={block.title ?? ''} crossOrigin="anonymous" />
       : <div className="rbel__imgwait" />
   }
-  // A graph is a live picture of its dashboard card; it shrinks when the element is narrow.
+  // A graph is a live picture of its dashboard card.
+  return <FitGraph block={block} width={width} />
+}
+
+/**
+ * Shrinks a graph just enough to show all of it across its element. Charts
+ * stretch to any width, so they only get the usual smaller size when the
+ * element is narrow; wide tables (pipeline movement, delayed payments) are
+ * measured at their natural width and scaled down until every column fits.
+ */
+function FitGraph({ block, width }: { block: Block; width: number }) {
+  const outer = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  const base = width <= 34 ? 0.62 : width <= 50 ? 0.78 : 1
+  const [zoom, setZoom] = useState(base)
+
+  useLayoutEffect(() => {
+    const o = outer.current
+    const i = inner.current
+    if (!o || !i) return
+    const measure = () => {
+      const avail = o.clientWidth
+      if (!avail) return
+      const before = i.style.zoom
+      i.style.zoom = '1'
+      const natural = i.scrollWidth
+      i.style.zoom = before
+      // Rounded down, so a table is never a pixel too wide.
+      const next = Math.max(0.35, Math.min(base, Math.floor((avail / natural) * 1000) / 1000))
+      setZoom((z) => (Math.abs(z - next) > 0.001 ? next : z))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(o)
+    ro.observe(i)
+    // Tables arrive after their data loads.
+    const mo = new MutationObserver(measure)
+    mo.observe(i, { childList: true, subtree: true })
+    return () => { ro.disconnect(); mo.disconnect() }
+  }, [base, block.spec])
+
   return (
-    <div className="rbgraph" data-size={width <= 34 ? 's' : width <= 50 ? 'm' : 'l'}>
-      <GraphBlock spec={block.spec} />
+    <div className="rbgraph" ref={outer}>
+      <div className="rbgraph__fit" ref={inner} style={{ zoom }}>
+        <GraphBlock spec={block.spec} />
+      </div>
     </div>
   )
 }
