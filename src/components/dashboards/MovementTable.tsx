@@ -5,6 +5,7 @@ import { CAPITAL_CATEGORIES, labelOf } from '../../lib/enums'
 import { dayBefore, dealLabel, fetchMovement, movementPeriod, shortDate, type MovementResult, type MovementRow } from '../../lib/movement'
 import type { SheetSpec } from '../../lib/export/workbook'
 import type { DashboardFilters } from '../../routes/_app.dashboards'
+import { isHniCompany } from '../../lib/hni'
 
 const CRORE = 1e7
 const cr = (v: number | null) => (Number(v ?? 0) / CRORE).toFixed(2)
@@ -44,7 +45,8 @@ export function MovementTable({
     return () => { active = false }
   }, [period, filters.category, filters.owner, test])
 
-  const rows = result?.rows ?? null
+  // HNI companies are left out unless the filter says Show; totals are summed from these rows.
+  const rows = result ? (filters.hni === 'show' ? result.rows : result.rows.filter((r) => !isHniCompany(r.org))) : null
   const groups = useMemo(() => CAPITAL_CATEGORIES
     .map((c) => ({ key: c.value, label: c.label, rows: (rows ?? []).filter((r) => r.category === c.value) }))
     .filter((g) => g.rows.length), [rows])

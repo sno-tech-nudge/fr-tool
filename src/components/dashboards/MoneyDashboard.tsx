@@ -11,6 +11,7 @@ import { currentFiscalYear, fiscalQuarter, parseFyList, shortFyLabel } from '../
 import { MovementTable } from './MovementTable'
 import { computeHealth } from '../../lib/grants'
 import { isoToDate, type ExportRef, type SheetSpec } from '../../lib/export/workbook'
+import { hniOrgIds, withoutHni } from '../../lib/hni'
 
 type GrantRow = {
   id: string
@@ -399,9 +400,14 @@ export function MoneyDashboard({
       .match(remittanceScope)
       .eq('confirmed_by_finance', false)
 
+    // HNI companies are left out of every panel unless the filter says Show.
+    let hni: string[] = []
+    try { hni = filters.hni === 'show' ? [] : await hniOrgIds() } catch (e) { setError((e as Error).message); return }
+    const x = <Q,>(q: Q) => withoutHni(q, hni)
+
     const [grants, extras, cash, overdue, overdueAll, dueSoon, banks, fcraFy, mismatch, unconfirmed, quarterSums] = await Promise.all([
-      grantsQ, extrasQ, cashQ, overdueQ, overdueAllQ.single(), dueSoonQ.single(), bankQ, fcraFyQ, mismatchQ,
-      unconfirmedQ.single(), quartersQ,
+      x(grantsQ), x(extrasQ), x(cashQ), x(overdueQ), x(overdueAllQ).single(), x(dueSoonQ).single(), x(bankQ), x(fcraFyQ), x(mismatchQ),
+      x(unconfirmedQ).single(), x(quartersQ),
     ])
 
     const firstError = [grants, extras, cash, overdue, overdueAll, dueSoon, banks, fcraFy, mismatch, unconfirmed, quarterSums]
@@ -490,7 +496,7 @@ export function MoneyDashboard({
       unconfirmed: Number(unc.count ?? 0),
       unconfirmedValue: Number(unc.value ?? 0),
     })
-  }, [filters.fy, filters.quarter, filters.owner, filters.category, filters.status, filters.fcra, aging])
+  }, [filters.fy, filters.quarter, filters.owner, filters.category, filters.status, filters.fcra, filters.hni, aging])
 
   useEffect(() => { void load() }, [load])
 

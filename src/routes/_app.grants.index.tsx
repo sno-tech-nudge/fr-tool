@@ -206,7 +206,7 @@ function GrantsList({ views }: { views: React.ReactNode }) {
 
       {views}
 
-      <div className="filterbar">
+      <div className="filterbar filterbar--fit">
         <SearchInput
           value={filters.q}
           onChange={(v) => setFilter('q', v)}

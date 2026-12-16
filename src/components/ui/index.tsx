@@ -152,6 +152,25 @@ export function Checkbox({
   )
 }
 
+/** A small on/off switch with its label beside it, for a filter that is either on or off. */
+export function Toggle({
+  label, checked, onChange, quiet = false,
+}: {
+  label: string
+  checked: boolean
+  onChange: (next: boolean) => void
+  /** A small, faint label that darkens on hover, for a secondary switch. */
+  quiet?: boolean
+}) {
+  return (
+    <label className={quiet ? 'toggle toggle--quiet' : 'toggle'} title={label}>
+      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.currentTarget.checked)} />
+      <span className="toggle__track" aria-hidden="true"><span className="toggle__knob" /></span>
+      <span className="toggle__label">{label}</span>
+    </label>
+  )
+}
+
 /* ============================================================
    Skeleton / empty state
    ============================================================ */

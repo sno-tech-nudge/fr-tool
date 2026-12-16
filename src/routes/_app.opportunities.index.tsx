@@ -3,7 +3,7 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
-  Badge, Button, EmptyState, Pagination, SearchInput, Select, Skeleton, TableSkeleton, useToast,
+  Badge, Button, EmptyState, Pagination, SearchInput, Select, Skeleton, TableSkeleton, Toggle, useToast,
 } from '../components/ui'
 import { OpportunityForm } from '../components/opportunities/OpportunityForm'
 import { GrantWizard } from '../components/grants/GrantWizard'
@@ -25,6 +25,7 @@ import { sanitizeSearch } from '../lib/query'
 import { restoreFilters, useRememberFilters } from '../lib/rememberedFilters'
 import { SearchSelect } from '../components/SearchSelect'
 import { useIsMobile, useIsStandalone } from '../lib/pwa'
+import { useHniOrgIds, withoutHni } from '../lib/hni'
 
 export const Route = createFileRoute('/_app/opportunities/')({
   beforeLoad: (opts) => restoreFilters('deals', '/opportunities', opts),
@@ -34,7 +35,7 @@ export const Route = createFileRoute('/_app/opportunities/')({
 // view: unset means the device's own default (board on a laptop, list on a phone).
 const DEFAULTS = {
   view: '', page: '', q: '', owner: '', capital_category: '', deal_category: '',
-  fy: '', quarter: '', open: '',
+  fy: '', quarter: '', open: '', hni: '',
 }
 
 const SELECT_COLS = '*, fr_organisations(id, name)'
@@ -96,6 +97,8 @@ function OpportunitiesPage() {
   const { filters, setFilter } = useUrlFilters(DEFAULTS)
 
   const [cards, setCards] = useState<BoardCard[] | null>(null)
+  // Totals for every deal the filters match (summed in the database), not just the 500 loaded.
+  const [totals, setTotals] = useState<{ count: number; total: number; weighted: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [formOpen, setFormOpen] = useState(false)
 
@@ -140,6 +143,10 @@ function OpportunitiesPage() {
   }, [ownerId])
   const collabReady = !ownerId || collab?.owner === ownerId
 
+  // HNI companies (named "HNI_…") are left out unless the HNI filter says Show.
+  const hniIds = useHniOrgIds()
+  const hniReady = filters.hni === 'show' || hniIds !== null
+
   /**
    * The pipeline query with every filter applied. The board and the Excel
    * export both start from it, so an export is exactly what the filters show.
@@ -165,6 +172,8 @@ function OpportunitiesPage() {
     const quarters = parseFyList(filters.quarter)
     if (quarters.length) q = q.in('fiscal_quarter', quarters)
 
+    if (filters.hni !== 'show' && hniIds) q = withoutHni(q, hniIds)
+
     if (openOnly) {
       const terminal = stages.filter((s) => s.is_terminal).map((s) => s.id)
       if (terminal.length) q = q.not('stage_id', 'in', `(${terminal.join(',')})`)
@@ -173,18 +182,29 @@ function OpportunitiesPage() {
   }, [
     filters.q, filters.owner, filters.capital_category, filters.deal_category,
     filters.fy, filters.quarter, openOnly, stages, ownerId, ownerText, ownerPersonName, collab,
+    filters.hni, hniIds,
   ])
 
   const load = useCallback(async () => {
     setCards(null)
+    setTotals(null)
     setError(null)
-    const { data, error: err } = await filteredQuery(SELECT_COLS)
-      .order('updated_at', { ascending: false }).limit(500)
-    if (err) { setError(err.message); setCards([]); return }
+    // Grouped by probability, so the weighted total comes out exact: sum(amount) x probability.
+    const [{ data, error: err }, sums] = await Promise.all([
+      filteredQuery(SELECT_COLS).order('updated_at', { ascending: false }).limit(500),
+      filteredQuery('p:probability_pct,v:amount_inr.sum(),n:id.count()'),
+    ])
+    if (err || sums.error) { setError((err ?? sums.error)!.message); setCards([]); return }
+    const groups = (sums.data ?? []) as unknown as Array<{ p: number | null; v: number | null; n: number }>
+    setTotals({
+      count: groups.reduce((a, g) => a + Number(g.n), 0),
+      total: groups.reduce((a, g) => a + Number(g.v ?? 0), 0),
+      weighted: groups.reduce((a, g) => a + (Number(g.v ?? 0) * Number(g.p ?? 0)) / 100, 0),
+    })
     setCards((data ?? []) as unknown as BoardCard[])
   }, [filteredQuery])
 
-  useEffect(() => { if (!stagesLoading && collabReady) void load() }, [load, stagesLoading, collabReady])
+  useEffect(() => { if (!stagesLoading && collabReady && hniReady) void load() }, [load, stagesLoading, collabReady, hniReady])
 
   /* ---- export ---- */
 
@@ -259,6 +279,7 @@ function OpportunitiesPage() {
         ['Owner', ownerText || (ownerId ? ownerOf.get(ownerId) ?? '—' : 'Anyone')],
         ['Capital category', filters.capital_category ? labelOf(CAPITAL_CATEGORIES, filters.capital_category) : 'All'],
         ['NBD / PM', filters.deal_category || 'All'],
+        ['HNI', filters.hni === 'show' ? 'Included' : 'Left out'],
         ['Financial year', fyText || 'All years'],
         ['Quarter', quarterText || 'All quarters'],
         ['Status', openOnly ? 'Open only' : 'Including closed'],
@@ -329,21 +350,18 @@ function OpportunitiesPage() {
   const ownerName = (id: string) => employees.find((e) => e.id === id)?.name ?? '—'
   const stageOf = (id: string) => stages.find((s) => s.id === id)
 
-  const weighted = (cards ?? []).reduce(
-    (sum, c) => sum + ((c.amount_inr ?? 0) * (c.probability_pct ?? 0)) / 100, 0,
-  )
-  const total = (cards ?? []).reduce((sum, c) => sum + (c.amount_inr ?? 0), 0)
 
   return (
     <div className={isBoard ? 'page page--board' : 'page'}>
       <div className="page__head">
         <div>
           <h1 className="page__title">Deals</h1>
-          {cards === null ? (
+          {cards === null || totals === null ? (
             <Skeleton height={14} width={280} />
           ) : (
             <p className="page__sub tn-num">
-              {cards.length} {openOnly ? 'open' : 'shown'} · {formatMoney(total)} · {formatMoney(weighted)} weighted
+              {totals.count.toLocaleString('en-IN')} {openOnly ? 'open' : 'deals'} · {formatMoney(totals.total)} · {formatMoney(totals.weighted)} weighted
+              {cards.length < totals.count ? ` · latest ${cards.length} shown` : ''}
             </p>
           )}
         </div>
@@ -357,7 +375,7 @@ function OpportunitiesPage() {
         </div>
       </div>
 
-      <div className="filterbar filterbar--compact">
+      <div className="filterbar filterbar--compact filterbar--fit">
         <SearchInput value={filters.q} onChange={(v) => setFilter('q', v)} placeholder="Search" />
         <SearchSelect
           label="Owner"
@@ -394,10 +412,14 @@ function OpportunitiesPage() {
           value={parseFyList(filters.quarter)}
           onChange={(list) => setFilter('quarter', joinFyList(list))}
         />
-        <Select label="Status" style={{ width: 130 }} value={effectiveStatus} onChange={(e) => setFilter('open', e.currentTarget.value)}>
-          <option value="open">Open only</option>
-          <option value="all">Include closed</option>
-        </Select>
+        {/* The HNI switch sits in Status's label line, on the right, so the row keeps one line. */}
+        <div className="filterbar__withtoggle">
+          <Select label="Status" value={effectiveStatus} onChange={(e) => setFilter('open', e.currentTarget.value)}>
+            <option value="open">Open only</option>
+            <option value="all">Include closed</option>
+          </Select>
+          <Toggle quiet label="Include HNI" checked={filters.hni === 'show'} onChange={(on) => setFilter('hni', on ? 'show' : '')} />
+        </div>
       </div>
 
       {error ? (

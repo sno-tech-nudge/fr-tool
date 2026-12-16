@@ -602,3 +602,7 @@ html[data-app-shell="pwa"] .card.stack > div[style*="baseline"] {
 html[data-app-shell="pwa"] .card.stack > div[style*="baseline"] > [role="heading"] { grid-column: 1; grid-row: 1; overflow-wrap: anywhere; }
 html[data-app-shell="pwa"] .card.stack > div[style*="baseline"] > .btn { grid-column: 2; grid-row: 1; }
 html[data-app-shell="pwa"] .card.stack > div[style*="baseline"] > :is(a, span) { grid-column: 1 / -1; margin-left: 0 !important; min-width: 0; overflow-wrap: anywhere; }
+
+/* Dashboards: the HNI switch is a filter like the others on a phone, shown only when Filters is open. */
+html[data-app-shell="pwa"] .filterpanel > .row > .toggle { grid-column: 1 / -1; justify-self: start; }
+html[data-app-shell="pwa"] .filterpanel:not([data-fr-open]) > .row > .toggle { display: none; }

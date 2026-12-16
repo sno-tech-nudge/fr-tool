@@ -37,7 +37,8 @@ export function filtersFor(source: GraphSource): Array<keyof GraphFilters> {
 }
 
 export function GraphBlock({ spec }: { spec: GraphSpec }) {
-  const f = { ...EMPTY_FILTERS, ...spec.filters }
+  // Report graphs leave HNI companies out, like the dashboards do by default.
+  const f = { ...EMPTY_FILTERS, ...spec.filters, hni: '' }
   const only = (k: string) => k === spec.key
   if (spec.source === 'money') return <MoneyDashboard filters={f} shown={only} />
   return <LeadershipDashboard filters={f} shown={only} />

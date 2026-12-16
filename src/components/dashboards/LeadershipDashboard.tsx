@@ -8,6 +8,7 @@ import { CAPITAL_CATEGORIES, labelOf } from '../../lib/enums'
 import { formatDate, formatMoney, formatPct } from '../../lib/format'
 import { parseFyList, shortFyLabel } from '../../lib/fy'
 import { isoToDate, type ExportRef, type SheetSpec } from '../../lib/export/workbook'
+import { hniOrgIds, withoutHni } from '../../lib/hni'
 
 type Agg = { label: string | null; value: number | null; count: number }
 
@@ -197,15 +198,19 @@ export function LeadershipDashboard({
       ? (withFy(q) as unknown as { in: (c: string, v: string[]) => Q }).in('fiscal_quarter', quarters)
       : withFy(q))
 
-    const F = <C extends string>(cols: C) => withPeriod(supabase.from('v_fr_opportunity_facts').select(cols))
+    // HNI companies are left out unless the filter says Show; the sums stay in the database.
+    let hni: string[] = []
+    try { hni = filters.hni === 'show' ? [] : await hniOrgIds() } catch (e) { setError((e as Error).message); return }
+
+    const F = <C extends string>(cols: C) => withoutHni(withPeriod(supabase.from('v_fr_opportunity_facts').select(cols)), hni)
 
     // The program view has no quarter column, so with a quarter picked the sums
     // are made here, from the deals that match it. (The view is small — a
     // couple of hundred rows — so reading it whole is cheap.)
     const programAgg = async (): Promise<{ data: Agg[] | null; error: { message: string } | null }> => {
       if (!quarters.length) {
-        const r = await withFy(supabase.from('v_fr_opportunity_program_facts')
-          .select('label:program_code,value:amount_inr.sum(),count:opportunity_id.count()'))
+        const r = await withoutHni(withFy(supabase.from('v_fr_opportunity_program_facts')
+          .select('label:program_code,value:amount_inr.sum(),count:opportunity_id.count()')), hni)
           .match(scope).eq('is_open', true)
         return { data: r.data as unknown as Agg[] | null, error: r.error }
       }
@@ -312,7 +317,7 @@ export function LeadershipDashboard({
       winByCategory: [...winMap.values()].sort((a, b) => (b.won + b.lost) - (a.won + a.lost)),
       top: (top.data ?? []) as TopDeal[],
     })
-  }, [filters.fy, filters.quarter, filters.owner, filters.category])
+  }, [filters.fy, filters.quarter, filters.owner, filters.category, filters.hni])
 
   useEffect(() => { void load() }, [load])
 

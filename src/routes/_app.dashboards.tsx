@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { Button, Select, useToast } from '../components/ui'
+import { Button, Select, useToast, Toggle } from '../components/ui'
 import { ExportMenu } from '../components/ExportMenu'
 import { LEADERSHIP_WIDGETS, LeadershipDashboard } from '../components/dashboards/LeadershipDashboard'
 import { MONEY_WIDGETS, MoneyDashboard } from '../components/dashboards/MoneyDashboard'
@@ -18,7 +18,7 @@ import { downloadWorkbook, fileSlug, today, type ExportRef, type SheetSpec } fro
 export const Route = createFileRoute('/_app/dashboards')({ component: DashboardsPage })
 
 const DEFAULTS = {
-  view: 'leadership', fy: '', quarter: '', owner: '', category: '', status: '', fcra: '',
+  view: 'leadership', fy: '', quarter: '', owner: '', category: '', status: '', fcra: '', hni: '',
 }
 
 export type DashboardFilters = {
@@ -31,6 +31,8 @@ export type DashboardFilters = {
   /** Money dashboard only — Leadership has no notion of grant status/FCRA. */
   status: string
   fcra: string
+  /** '' leaves HNI companies (named "HNI_…") out; 'show' includes them. */
+  hni: string
 }
 
 const TABS = [
@@ -137,6 +139,7 @@ function DashboardsPage() {
     category: filters.category,
     status: filters.status,
     fcra: filters.fcra,
+    hni: filters.hni,
   }
 
   // What the export is called, and what it says was filtered, are built from
@@ -160,6 +163,7 @@ function DashboardsPage() {
       rows.push(['Grant status', filters.status ? labelOf(GRANT_STATUSES, filters.status) : 'All'])
       rows.push(['FCRA', filters.fcra === 'yes' ? 'FCRA only' : filters.fcra === 'no' ? 'Domestic only' : 'All'])
     }
+    rows.push(['HNI', filters.hni === 'show' ? 'Included' : 'Left out'])
     rows.push(['Owner', ownerText], ['Exported by', access.employeeName ?? ''], ['Exported on', new Date().toLocaleString('en-GB')])
     return { name: 'Filters', columns: [{ header: 'Filter', width: 22 }, { header: 'Applied', width: 40 }], rows }
   }
@@ -191,13 +195,13 @@ function DashboardsPage() {
       to: '.',
       search: (prev) => ({
         ...prev, fy: undefined, quarter: undefined, owner: undefined, category: undefined,
-        status: undefined, fcra: undefined, page: undefined,
+        status: undefined, fcra: undefined, hni: undefined, page: undefined,
       }),
       replace: true,
     })
   }
   const moneyFiltersActive = Boolean(
-    filters.fy || filters.quarter || filters.owner || filters.category || filters.status || filters.fcra,
+    filters.fy || filters.quarter || filters.owner || filters.category || filters.status || filters.fcra || filters.hni,
   )
 
   return (
@@ -253,7 +257,7 @@ function DashboardsPage() {
 
         <div className="filtergroup">
           <span className="filtergroup__label">Owner</span>
-          <Select value={ownerSelectValue(filters.owner, access.employeeId)} onChange={(e) => setFilter('owner', ownerParam(e.currentTarget.value, access.employeeId))}>
+          <Select style={{ width: 170 }} value={ownerSelectValue(filters.owner, access.employeeId)} onChange={(e) => setFilter('owner', ownerParam(e.currentTarget.value, access.employeeId))}>
             <option value={ANY_OWNER}>Anyone</option>
             {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </Select>
@@ -263,13 +267,16 @@ function DashboardsPage() {
           <Button variant="ghost" size="sm" onClick={resetMoneyFilters}>Reset</Button>
         ) : null}
 
-        <div className="row" style={{ gap: 'var(--space-2)', marginLeft: 'auto', alignSelf: 'flex-end' }}>
+        {/* Customise, Export, then the HNI switch at the very end: one right-aligned group, centred on the Owner box. */}
+        <div className="row filterpanel__actions">
           <CustomiseMenu
             widgets={isMoney ? MONEY_WIDGETS : LEADERSHIP_WIDGETS}
             hidden={(isMoney ? moneyPrefs : leadershipPrefs).prefs.hidden}
             onChange={(isMoney ? moneyPrefs : leadershipPrefs).setHidden}
             onReset={(isMoney ? moneyPrefs : leadershipPrefs).reset}
           />
+          {/* Between the two menus in the page (phones place the menus by first/last child); shown last on a laptop. */}
+          <Toggle quiet label="Include HNI" checked={filters.hni === 'show'} onChange={(on) => setFilter('hni', on ? 'show' : '')} />
           <ExportMenu onPdf={exportPdf} onExcel={exportExcel} />
         </div>
       </div>

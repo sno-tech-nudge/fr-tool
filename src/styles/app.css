@@ -2151,3 +2151,48 @@ input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; marg
   background: #fff; border: var(--border-width) solid var(--border);
 }
 .rbdoc .rbblock { overflow: visible; }
+
+/* ---------- Toggle: a small on/off switch beside its label ---------- */
+.toggle { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; user-select: none; height: 36px; white-space: nowrap; }
+.toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.toggle__track {
+  position: relative; flex: none; width: 30px; height: 17px; border-radius: 999px;
+  background: var(--taupe-300, #ddd0cc); transition: background-color 160ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.toggle__knob {
+  position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
+  background: #ffffff; box-shadow: 0 1px 2px rgba(105, 61, 48, 0.25);
+  transition: transform 160ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.toggle input:checked + .toggle__track { background: var(--action, #693d30); }
+.toggle input:checked + .toggle__track .toggle__knob { transform: translateX(13px); }
+.toggle input:focus-visible + .toggle__track { outline: 2px solid var(--action, #693d30); outline-offset: 2px; }
+.toggle__label { font-size: var(--text-sm); font-weight: 400; color: var(--text); }
+/* A quiet toggle: the label is small and faint until hovered. */
+.toggle--quiet .toggle__label { font-size: 0.6875rem; color: var(--text-faint, #b88e7f); transition: color 160ms cubic-bezier(0.4, 0, 0.2, 1); }
+.toggle--quiet:hover .toggle__label,
+.toggle--quiet input:checked ~ .toggle__label,
+.toggle--quiet input:focus-visible ~ .toggle__label { color: var(--text-muted, #9a6655); }
+/* Dashboards: Customise and Export on the right of the Owner line, then the HNI switch at the very
+   end; both are as tall as the Owner box and centred on it, so everything lines up. */
+.filterpanel__actions { gap: var(--space-2); margin-left: auto; align-self: flex-end; align-items: center; height: var(--filter-control-h, 36px); }
+html:not([data-app-shell="pwa"]) .filterpanel__actions > .toggle { order: 1; margin-left: var(--space-2); }
+
+/* A list page's filter row that stays on one line on a laptop: every box
+   shrinks evenly instead of the last one dropping to a new line. Phones keep
+   their own filter layout. */
+html:not([data-app-shell="pwa"]) .filterbar--fit { flex-wrap: nowrap; }
+html:not([data-app-shell="pwa"]) .filterbar--fit > * { flex: 1 1 0; min-width: 0 !important; width: auto !important; }
+html:not([data-app-shell="pwa"]) .filterbar--fit > .searchbox { flex-grow: 1.4; }
+html:not([data-app-shell="pwa"]) .filterbar--fit .select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+html:not([data-app-shell="pwa"]) .filterbar--fit .field__label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A filter whose label line also carries a quiet switch on the right (Deals: Status + Include HNI). */
+.filterbar__withtoggle { position: relative; display: flex; flex-direction: column; }
+.filterbar__withtoggle > .field { width: 100% !important; }
+html:not([data-app-shell="pwa"]) .filterbar--fit > .filterbar__withtoggle { flex-grow: 1.45; min-width: 176px !important; }
+html:not([data-app-shell="pwa"]) .filterbar__withtoggle > .toggle { position: absolute; top: 0; right: 0; height: auto; line-height: 1; }
+.filterpanel__actions > .exportmenu { align-self: center; }
+/* In a one-line filter row each box fills its own space (no fixed widths), so the gaps stay even. */
+html:not([data-app-shell="pwa"]) .filterbar--fit > .field > :not(.field__label),
+html:not([data-app-shell="pwa"]) .filterbar--fit .multiselect,
+html:not([data-app-shell="pwa"]) .filterbar--fit .multiselect__button { width: 100% !important; min-width: 0 !important; }
