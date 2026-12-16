@@ -282,15 +282,18 @@ Deno.serve(async (req) => {
   company.name = company.name.trim().slice(0, 200)
   company.wikidata_id = /^Q\d{1,12}$/.test(String(company.wikidata_id ?? '')) ? company.wikidata_id : null
 
-  // ---- who is asking: super admins only while Explorer is a test ----
+  // ---- who is asking: anyone on the fundraising team ----
   const authorization = req.headers.get('Authorization') ?? ''
   const asUser = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: authorization } } })
   const { data: u } = await asUser.auth.getUser()
   const email = u.user?.email
   if (!email) return json(401, { error: 'Sign in again.' })
+  const { data: allowed, error: authErr } = await asUser.rpc('is_fr_authorised')
+  if (authErr) return json(401, { error: 'Could not verify who you are. Sign in again.' })
+  if (allowed !== true) return json(403, { error: 'You do not have access to this module.' })
   const { data: me } = await admin.from('employees').select('id, erp_role, is_active')
     .ilike('email', email).maybeSingle()
-  if (!me?.is_active || me.erp_role !== 'super_admin') return json(403, { error: 'Explorer is open to super admins only.' })
+  if (!me?.is_active) return json(403, { error: 'You do not have access to this module.' })
 
   const key = keyOf(company)
   const enc = new TextEncoder()

@@ -25,7 +25,7 @@ const PRIMARY: NavItem[] = [
   { to: '/grants', label: 'Grants', icon: <Wallet size={16} /> },
   { to: '/dashboards', label: 'Dashboards', icon: <LineChart size={16} /> },
   { to: '/reports', label: 'Reports', icon: <FileChartColumn size={16} />, superAdminOnly: true },
-  { to: '/explorer', label: 'Explorer', icon: <Sparkles size={16} />, superAdminOnly: true },
+  { to: '/explorer', label: 'Explorer', icon: <Sparkles size={16} /> },
 ]
 
 /**

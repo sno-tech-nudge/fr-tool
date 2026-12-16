@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
 import { ArrowLeft, ExternalLink, RefreshCw, X } from 'lucide-react'
-import { useAccess } from '../lib/accessContext'
 import { Badge, Button, DetailList, EmptyState, SearchInput, Skeleton, TableSkeleton, useToast } from '../components/ui'
 import { formatDate } from '../lib/format'
 import {
@@ -32,15 +31,8 @@ function HistoryRow({ r, onOpen }: { r: RecentLookup; onOpen: () => void }) {
   )
 }
 
+// Open to everyone on the fundraising team (the app shell already requires that).
 function Explorer() {
-  const access = useAccess()
-  if (access.erpRole !== 'super_admin') {
-    return (
-      <div className="page">
-        <EmptyState title="Explorer is not open yet" body="Ask a super admin if you need it." />
-      </div>
-    )
-  }
   return <ExplorerPage />
 }
 

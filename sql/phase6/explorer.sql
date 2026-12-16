@@ -4,7 +4,7 @@
 -- One row per web search the fr-explorer edge function runs. The newest row
 -- for a company is its cache (30 days); rows also count each person's daily
 -- searches. Rows older than 90 days are deleted by the function itself.
--- Only the edge function writes here (service role). Super admins can read.
+-- Only the edge function writes here (service role). The fundraising team can read.
 -- Everything Explorer adds is removed by explorer_drop.sql.
 -- Idempotent; run block by block.
 
@@ -25,7 +25,7 @@ create index if not exists fr_explorer_lookups_by_idx  on public.fr_explorer_loo
 alter table public.fr_explorer_lookups enable row level security;
 drop policy if exists fr_explorer_lookups_select on public.fr_explorer_lookups;
 create policy fr_explorer_lookups_select on public.fr_explorer_lookups
-  for select using (public.fr_is_super_admin());
+  for select using (public.is_fr_authorised());
 
 -- Block 3: check -----------------------------------------------------------------
 select count(*) as lookups from public.fr_explorer_lookups;
