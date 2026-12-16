@@ -21,7 +21,8 @@ const LONG_LABEL = 10
  * empty-state button of the same name keeps its text.
  */
 function alwaysIcon(b: HTMLElement, label: string) {
-  return label === 'Customise' || label === 'Columns' || (/^Add /.test(label) && !!b.closest('.page__head'))
+  return label === 'Customise' || label === 'Columns' || label === 'Export PDF'
+    || (/^Add /.test(label) && !!b.closest('.page__head'))
 }
 const ICON_CLASS = 'fr-pwa-iconbtn'
 const TOGGLE_CLASS = 'fr-pwa-filtertoggle'
@@ -158,6 +159,24 @@ export function usePwaEnhancements() {
         pressedRow = null
       }
     }
+    // Report builder: the page is drawn shrunk (CSS zoom), and so would be the
+    // element buttons and resize handles inside it — a few pixels on a phone.
+    // The page gets --fr-unzoom (1 ÷ its zoom) so the phone CSS can keep them
+    // at finger size. Watched on the page's style, which is where zoom changes.
+    let zoomedPage: HTMLElement | null = null
+    const syncZoom = () => {
+      if (!zoomedPage) return
+      const unzoom = String(1 / (parseFloat(zoomedPage.style.zoom) || 1))
+      if (zoomedPage.style.getPropertyValue('--fr-unzoom') !== unzoom) zoomedPage.style.setProperty('--fr-unzoom', unzoom)
+    }
+    const zoomWatch = new MutationObserver(syncZoom)
+    const watchZoom = () => {
+      const page = document.querySelector<HTMLElement>('.fr-pwa__main .rb__stage .rbpage')
+      if (page === zoomedPage) return
+      zoomWatch.disconnect()
+      zoomedPage = page
+      if (page) { zoomWatch.observe(page, { attributes: true, attributeFilter: ['style'] }); syncZoom() }
+    }
     const run = () => {
       frame = 0
       syncPressed()
@@ -167,6 +186,7 @@ export function usePwaEnhancements() {
       markOrderTables()
       splitAxisLabels()
       markExplorerTables()
+      watchZoom()
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(run) }
     run()
@@ -287,6 +307,8 @@ export function usePwaEnhancements() {
     return () => {
       if (frame) cancelAnimationFrame(frame)
       observer.disconnect()
+      zoomWatch.disconnect()
+      zoomedPage?.style.removeProperty('--fr-unzoom')
       window.clearTimeout(timer)
       hideTip()
       unpress()

@@ -606,3 +606,76 @@ html[data-app-shell="pwa"] .card.stack > div[style*="baseline"] > :is(a, span) {
 /* Dashboards: the HNI switch is a filter like the others on a phone, shown only when Filters is open. */
 html[data-app-shell="pwa"] .filterpanel > .row > .toggle { grid-column: 1 / -1; justify-self: start; }
 html[data-app-shell="pwa"] .filterpanel:not([data-fr-open]) > .row > .toggle { display: none; }
+
+/* ---------- report builder ----------
+   A slide is 1280 px wide, so on a phone the page is drawn small; everything
+   around it is kept compact so the page gets as much of the screen as it can.
+   Top bar, two rows: back, name and Export; then zoom and page size. */
+html[data-app-shell="pwa"] .rb__bar { padding-right: 0; gap: var(--space-2); margin-bottom: var(--space-3); }
+html[data-app-shell="pwa"] .rb__bar .backlink {
+  order: 0; flex: none; display: grid; place-items: center;
+  width: var(--pwa-tap); height: var(--pwa-tap); margin: 0; font-size: 0;
+}
+html[data-app-shell="pwa"] .rb__bar .backlink svg { width: 18px; height: 18px; }
+html[data-app-shell="pwa"] .rb__name {
+  order: 1; flex: 1 1 calc(100% - 2 * var(--pwa-tap) - 2 * var(--space-2)); min-height: var(--pwa-tap);
+  box-sizing: border-box; font-size: 1rem; border-color: var(--border); background: var(--surface-card);
+}
+html[data-app-shell="pwa"] .rb__bar > .btn { order: 2; flex: none; }
+html[data-app-shell="pwa"] .rb__bar > .btn.fr-pwa-iconbtn { width: var(--pwa-tap); min-height: var(--pwa-tap); }
+html[data-app-shell="pwa"] .rb__zoom { order: 3; flex: none; height: var(--pwa-tap); }
+html[data-app-shell="pwa"] .rb__zoombtn { min-width: var(--pwa-tap); }
+html[data-app-shell="pwa"] .rb__bar > .field { order: 4; flex: 1 1 0; min-width: 0; }
+html[data-app-shell="pwa"] .rb__bar > .field .select { width: 100%; min-height: var(--pwa-tap); }
+
+/* Tools: one row of five, icon over a short name. The panel is part of the page, not pinned. */
+html[data-app-shell="pwa"] .rb__body { gap: var(--space-3); }
+html[data-app-shell="pwa"] .rb__panel { position: static; max-height: none; padding: var(--space-2); }
+html[data-app-shell="pwa"] .rb__tools { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+html[data-app-shell="pwa"] :is(.rb__tool, .rb__tool--wide) {
+  grid-column: auto; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: calc(var(--pwa-tap) + 12px); padding: 6px 2px; font-size: 11px; line-height: 1.15; text-align: center; overflow-wrap: normal;
+}
+/* A graph's own filters, two to a row. */
+html[data-app-shell="pwa"] .rb__settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); margin-top: var(--space-3); padding-top: var(--space-3); }
+html[data-app-shell="pwa"] .rb__settings > .rb__paneltitle { grid-column: 1 / -1; }
+html[data-app-shell="pwa"] .rb__settings .select { width: 100%; min-height: var(--pwa-tap); }
+
+/* An element's buttons (move, delete) and resize handles stay at finger size
+   whatever the zoom: --fr-unzoom (1 ÷ the page's zoom) is set by
+   usePwaEnhancements. Only the selected element has them. Its two buttons float
+   in a small bar above the pages strip (above the element they would be cut off
+   by the page's edge); the handles sit just inside the element's edges. */
+html[data-app-shell="pwa"] .rbpage .rbel__tools { display: none; }
+html[data-app-shell="pwa"] .rbpage .rbel[data-selected='true'] .rbel__tools {
+  zoom: var(--fr-unzoom, 1); display: flex; gap: 6px; opacity: 1;
+  position: fixed; top: auto; right: var(--pwa-gutter);
+  bottom: calc(var(--pwa-tabbar) + env(safe-area-inset-bottom, 0px) + 72px); z-index: 30;
+  padding: 4px; background: var(--surface-card); border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md); box-shadow: var(--shadow-sm);
+}
+html[data-app-shell="pwa"] .rbpage .rbel__tool { width: var(--pwa-tap); height: var(--pwa-tap); }
+html[data-app-shell="pwa"] .rbpage .rbel__h { zoom: var(--fr-unzoom, 1); touch-action: none; }
+html[data-app-shell="pwa"] .rbpage .rbel__h--x { width: 10px; height: 36px; right: 0; }
+html[data-app-shell="pwa"] .rbpage .rbel__h--y { width: 36px; height: 10px; bottom: 0; }
+html[data-app-shell="pwa"] .rbpage .rbel__h--xy { width: 16px; height: 16px; right: 0; bottom: 0; border-radius: 50%; }
+html[data-app-shell="pwa"] .rbpage .rbel__size { zoom: var(--fr-unzoom, 1); }
+
+/* Pages strip: sits just above the bottom bar; stays slim (no hover on a phone),
+   and the page being edited shows its delete button. */
+html[data-app-shell="pwa"] .rbstrip { bottom: calc(var(--pwa-tabbar) + env(safe-area-inset-bottom, 0px)); }
+html[data-app-shell="pwa"] .rbstrip:not([data-expanded='true']):hover .rbstrip__inner { box-shadow: none; padding-top: 8px; }
+html[data-app-shell="pwa"] .rbstrip:not([data-expanded='true']):hover .rbthumb[data-format='slides'] .rbthumb__page { width: 56px; }
+html[data-app-shell="pwa"] .rbstrip:not([data-expanded='true']):hover .rbthumb[data-format='document'] .rbthumb__page { width: 24px; }
+html[data-app-shell="pwa"] .rbstrip:not([data-expanded='true']):hover .rbthumb__sheet { gap: 2px; padding: 3px; }
+html[data-app-shell="pwa"] .rbthumb[data-current='true'] .rbthumb__delete { display: grid !important; opacity: 1; }
+html[data-app-shell="pwa"] .rbstrip:not([data-expanded='true']):hover .rbthumb:not([data-current='true']) .rbthumb__delete { display: none; }
+
+/* Graph picker: the whole screen, one graph per row. */
+html[data-app-shell="pwa"] .rbpicker { width: 100vw; height: 100dvh; border-radius: 0; }
+html[data-app-shell="pwa"] .scrim:has(> .rbpicker) { padding: 0; }
+html[data-app-shell="pwa"] .rbpicker__head { flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: calc(var(--space-2) + env(safe-area-inset-top, 0px)) var(--pwa-gutter) 0; }
+html[data-app-shell="pwa"] .rbpicker__tabs { order: 3; flex: 1 1 100%; }
+html[data-app-shell="pwa"] .rbpicker__close { width: var(--pwa-tap); height: var(--pwa-tap); }
+html[data-app-shell="pwa"] .rbpicker__body { padding: var(--pwa-gutter); }
+html[data-app-shell="pwa"] .rbpicker__stage { grid-template-columns: minmax(0, 1fr); zoom: 0.8; gap: 20px; }
