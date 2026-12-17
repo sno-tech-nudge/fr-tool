@@ -679,3 +679,8 @@ html[data-app-shell="pwa"] .rbpicker__tabs { order: 3; flex: 1 1 100%; }
 html[data-app-shell="pwa"] .rbpicker__close { width: var(--pwa-tap); height: var(--pwa-tap); }
 html[data-app-shell="pwa"] .rbpicker__body { padding: var(--pwa-gutter); }
 html[data-app-shell="pwa"] .rbpicker__stage { grid-template-columns: minmax(0, 1fr); zoom: 0.8; gap: 20px; }
+
+/* Deals filters: Status joins the two-column grid like the others, and the
+   Include HNI switch gets a row of its own beneath, so no cell is taller than its row. */
+html[data-app-shell="pwa"] .filterbar > .filterbar__withtoggle { display: contents; }
+html[data-app-shell="pwa"] .filterbar > .filterbar__withtoggle > .toggle { grid-column: 1 / -1; justify-self: start; height: auto; min-height: 0; padding: var(--space-1) 0; }
