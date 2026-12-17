@@ -3,7 +3,7 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
-  Badge, Button, EmptyState, Pagination, RagBadge, SearchInput, Select, Skeleton, TableSkeleton,
+  Badge, Button, EmptyState, Pagination, RagBadge, SearchInput, Select, Skeleton, TableSkeleton, Toggle,
 } from '../components/ui'
 import { GrantWizard } from '../components/grants/GrantWizard'
 import { ReceiptsRegister } from '../components/grants/ReceiptsRegister'
@@ -20,6 +20,7 @@ import { useUrlFilters } from '../hooks/useUrlFilters'
 import { sanitizeSearch } from '../lib/query'
 import { restoreFilters, useRememberFilters } from '../lib/rememberedFilters'
 import { SearchSelect } from '../components/SearchSelect'
+import { useHniOrgIds, withoutHni } from '../lib/hni'
 
 export const Route = createFileRoute('/_app/grants/')({
   beforeLoad: (opts) => restoreFilters('grants', '/grants', opts),
@@ -31,7 +32,7 @@ const PAGE_SIZE = 50
 const NAME_PREFIX = 'n:'
 
 const DEFAULTS = {
-  q: '', owner: '', status: 'active', capital_category: '', fcra: '', fy: '', page: '1',
+  q: '', owner: '', status: 'active', capital_category: '', fcra: '', fy: '', page: '1', hni: '',
 }
 
 /**
@@ -138,6 +139,10 @@ function GrantsList({ views }: { views: React.ReactNode }) {
       setOwnerNames(((data ?? []) as Array<{ name: string }>).map((r) => r.name)))
   }, [])
 
+  // HNI companies (named "HNI_…") are left out unless Include HNI is on.
+  const hniIds = useHniOrgIds()
+  const hniReady = filters.hni === 'show' || hniIds !== null
+
   const load = useCallback(async () => {
     setRows(null)
     setError(null)
@@ -163,6 +168,7 @@ function GrantsList({ views }: { views: React.ReactNode }) {
     if (filters.status && filters.status !== 'all') q = q.eq('status', filters.status)
     if (filters.capital_category) q = q.eq('capital_category', filters.capital_category)
     if (filters.fcra) q = q.eq('is_fcra', filters.fcra === 'yes')
+    if (filters.hni !== 'show' && hniIds) q = withoutHni(q, hniIds)
     if (filters.fy) {
       const range = fiscalYearRange(filters.fy)
       // Secured-in-FY is defined on signed_date (IA §7.5), not the grant term.
@@ -178,10 +184,10 @@ function GrantsList({ views }: { views: React.ReactNode }) {
     setTotal(count ?? 0)
   }, [
     filters.q, ownerText, ownerPersonName, ownerId, filters.status, filters.capital_category,
-    filters.fcra, filters.fy, page,
+    filters.fcra, filters.fy, page, filters.hni, hniIds,
   ])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { if (hniReady) void load() }, [load, hniReady])
 
   const ownerName = (g: GrantRow) => g.owner_name || employees.find((e) => e.id === g.owner_user_id)?.name || '—'
 
@@ -239,10 +245,14 @@ function GrantsList({ views }: { views: React.ReactNode }) {
           <option value="yes">FCRA only</option>
           <option value="no">Domestic only</option>
         </Select>
-        <Select label="Signed in" value={filters.fy} onChange={(e) => setFilter('fy', e.currentTarget.value)}>
-          <option value="">Any year</option>
-          {fiscalYearOptions().map((fy) => <option key={fy} value={fy}>{fy}</option>)}
-        </Select>
+        {/* The HNI switch sits in the last box's label line, at the right end of the row, as on Deals. */}
+        <div className="filterbar__withtoggle">
+          <Select label="Signed in" value={filters.fy} onChange={(e) => setFilter('fy', e.currentTarget.value)}>
+            <option value="">Any year</option>
+            {fiscalYearOptions().map((fy) => <option key={fy} value={fy}>{fy}</option>)}
+          </Select>
+          <Toggle quiet label="Include HNI" checked={filters.hni === 'show'} onChange={(on) => setFilter('hni', on ? 'show' : '')} />
+        </div>
       </div>
 
       {error ? (

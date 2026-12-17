@@ -3,7 +3,7 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
-  Badge, Button, EmptyState, Pagination, SearchInput, Select, TableSkeleton,
+  Badge, Button, EmptyState, Pagination, SearchInput, Select, TableSkeleton, Toggle,
 } from '../components/ui'
 import { OrganisationForm, type Organisation } from '../components/organisations/OrganisationForm'
 import { DONOR_TYPES, RELATIONSHIP_STATUSES, labelOf, relationshipTone } from '../lib/enums'
@@ -12,6 +12,7 @@ import { useEmployees } from '../hooks/useEmployees'
 import { useUrlFilters } from '../hooks/useUrlFilters'
 import { restoreFilters, useRememberFilters } from '../lib/rememberedFilters'
 import { SearchSelect } from '../components/SearchSelect'
+import { useHniOrgIds } from '../lib/hni'
 
 export const Route = createFileRoute('/_app/organisations/')({
   beforeLoad: (opts) => restoreFilters('companies', '/organisations', opts),
@@ -19,7 +20,7 @@ export const Route = createFileRoute('/_app/organisations/')({
 })
 
 const PAGE_SIZE = 50
-const DEFAULTS = { q: '', donor_type: '', relationship_status: '', owner: '', page: '1' }
+const DEFAULTS = { q: '', donor_type: '', relationship_status: '', owner: '', page: '1', hni: '' }
 
 const SELECT_COLS =
   'id, name, normalized_name, website_domain, donor_type, segment, geography_city, ' +
@@ -55,6 +56,10 @@ function OrganisationsPage() {
     return [{ value: '', label: 'Anyone' }, ...[...team, ...others].map((n) => ({ value: n, label: n }))]
   }, [employees, ownerNames])
 
+  // HNI companies ("HNI_…" and "Unassigned (Zoho import)") are left out unless Include HNI is on.
+  const hniIds = useHniOrgIds()
+  const hniReady = filters.hni === 'show' || hniIds !== null
+
   const load = useCallback(async () => {
     setRows(null)
     setError(null)
@@ -68,6 +73,7 @@ function OrganisationsPage() {
     if (filters.donor_type) q = q.eq('donor_type', filters.donor_type)
     if (filters.relationship_status) q = q.eq('relationship_status', filters.relationship_status)
     if (ownerFilter) q = q.eq('relationship_owner_name', ownerFilter)
+    if (filters.hni !== 'show' && hniIds?.length) q = q.not('id', 'in', `(${hniIds.join(',')})`)
 
     // Explicit range, never an unbounded read — PostgREST silently caps at 1,000.
     const { data, error: err, count } = await q
@@ -77,9 +83,9 @@ function OrganisationsPage() {
     if (err) { setError(err.message); setRows([]); return }
     setRows((data ?? []) as unknown as Organisation[])
     setTotal(count ?? 0)
-  }, [filters.q, filters.donor_type, filters.relationship_status, ownerFilter, page])
+  }, [filters.q, filters.donor_type, filters.relationship_status, ownerFilter, page, filters.hni, hniIds])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { if (hniReady) void load() }, [load, hniReady])
 
   const ownerName = (o: Organisation) =>
     o.relationship_owner_name || employees.find((e) => e.id === o.relationship_owner_user_id)?.name || '—'
@@ -112,6 +118,10 @@ function OrganisationsPage() {
           options={ownerOptions}
           onChange={(v) => setFilter('owner', v)}
         />
+        {/* The HNI switch sits at the right end of the row, level with the box labels. */}
+        <div className="filterbar__right">
+          <Toggle quiet label="Include HNI" checked={filters.hni === 'show'} onChange={(on) => setFilter('hni', on ? 'show' : '')} />
+        </div>
       </div>
 
       {error ? (

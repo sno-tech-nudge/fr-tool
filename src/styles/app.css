@@ -2312,3 +2312,6 @@ html:not([data-app-shell="pwa"]) .filterbar--fit .multiselect__button { width: 1
 .rb__zoombtn:disabled { color: var(--text-faint, #b88e7f); cursor: default; }
 .rb__zoomval { min-width: 48px; font-size: var(--text-sm); border-left: var(--border-width) solid var(--border); border-right: var(--border-width) solid var(--border); }
 .rbpage__scroll { align-self: stretch; display: flex; justify-content: safe center; align-items: safe flex-start; overflow: auto; scrollbar-width: thin; }
+/* A switch at the right end of a filter row, level with the box labels (Companies). */
+html:not([data-app-shell="pwa"]) .filterbar__right { margin-left: auto; align-self: flex-start; }
+html:not([data-app-shell="pwa"]) .filterbar__right > .toggle { height: auto; line-height: 1; }

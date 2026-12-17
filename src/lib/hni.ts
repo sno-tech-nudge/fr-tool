@@ -3,8 +3,9 @@ import { supabase } from './supabase'
 
 /**
  * HNI donors are handled in a separate tool. Their records here sit under
- * companies named "HNI_…" (HNI_FS_India, HNI_Retail…), so the Deals page and
- * the dashboards leave them out unless someone chooses to include them.
+ * companies named "HNI_…" (HNI_FS_India, HNI_Retail…), plus the "Unassigned
+ * (Zoho import)" company, whose deals are HNI too. Deals, Grants and the
+ * dashboards leave them out unless someone chooses to include them.
  * Filtering by company id keeps every sum in the database, so totals stay exact.
  */
 let cached: Promise<string[]> | null = null
@@ -12,9 +13,13 @@ let cached: Promise<string[]> | null = null
 export function hniOrgIds(): Promise<string[]> {
   if (!cached) {
     cached = (async () => {
-      const { data, error } = await supabase.from('fr_organisations').select('id').ilike('name', 'HNI\\_%')
+      const [hni, unassigned] = await Promise.all([
+        supabase.from('fr_organisations').select('id').ilike('name', 'HNI\\_%'),
+        supabase.from('fr_organisations').select('id').ilike('name', '%Unassigned (Zoho import)%'),
+      ])
+      const error = hni.error ?? unassigned.error
       if (error) { cached = null; throw new Error(error.message) }
-      return ((data ?? []) as Array<{ id: string }>).map((o) => o.id)
+      return [...(hni.data ?? []), ...(unassigned.data ?? [])].map((o) => (o as { id: string }).id)
     })()
   }
   return cached
@@ -31,7 +36,8 @@ export function useHniOrgIds(): string[] | null {
   return ids
 }
 
-export const isHniCompany = (name: string | null | undefined): boolean => /^HNI_/i.test(name ?? '')
+export const isHniCompany = (name: string | null | undefined): boolean =>
+  /^HNI_/i.test(name ?? '') || /Unassigned \(Zoho import\)/i.test(name ?? '')
 
 /** Leaves HNI records out of any query that has an organisation_id column. */
 export function withoutHni<Q>(q: Q, ids: string[]): Q {
