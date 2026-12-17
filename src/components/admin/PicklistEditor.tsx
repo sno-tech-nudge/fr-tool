@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pencil, Plus, Trash2, X, Check } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { ChevronDown, ChevronRight, Pencil, Plus, Trash2, X, Check } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useToast } from '../ui'
 import {
   Badge, Button, ConfirmDialog, EmptyState, Input, Select, TableSkeleton, Textarea,
 } from '../ui'
 import { formatDate } from '../../lib/format'
-import type { FieldSpec, PicklistSpec } from './picklistSpecs'
+import { specBySlug, type FieldSpec, type PicklistSpec } from './picklistSpecs'
 import { invalidatePipelineStages } from '../../hooks/usePipelineStages'
 import { FxRefreshButton } from './FxRefreshButton'
 
@@ -186,7 +186,14 @@ function FieldControl({
    PicklistEditor
    ============================================================ */
 
-export function PicklistEditor({ spec, canEdit }: { spec: PicklistSpec; canEdit: boolean }) {
+export function PicklistEditor({
+  spec, canEdit, parent,
+}: {
+  spec: PicklistSpec
+  canEdit: boolean
+  /** Shown inside a parent row: only that parent's rows, and new rows get it. */
+  parent?: { key: string; value: string }
+}) {
   const toast = useToast()
   const [rows, setRows] = useState<Row[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -198,19 +205,23 @@ export function PicklistEditor({ spec, canEdit }: { spec: PicklistSpec; canEdit:
   const [busy, setBusy] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Row | null>(null)
 
-  const tableFields = useMemo(() => spec.fields.filter((f) => !f.hideInTable), [spec])
+  const tableFields = useMemo(
+    () => spec.fields.filter((f) => !f.hideInTable && f.key !== parent?.key), [spec, parent?.key])
+  const childSpec = spec.children ? specBySlug(spec.children.slug) : undefined
+  const [openId, setOpenId] = useState<string | null>(null)
 
   /* ---- load rows ---- */
   const load = useCallback(async () => {
     setRows(null)
     setLoadError(null)
     let q = supabase.from(spec.table).select('*')
+    if (parent) q = q.eq(parent.key, parent.value)
     if (spec.hiddenRows) q = q.not(spec.hiddenRows.column, 'in', `(${spec.hiddenRows.values.join(',')})`)
     for (const o of spec.orderBy) q = q.order(o.column, { ascending: o.ascending ?? true })
     const { data, error } = await q
     if (error) { setLoadError(error.message); setRows([]); return }
     setRows(data ?? [])
-  }, [spec])
+  }, [spec, parent?.key, parent?.value])
 
   useEffect(() => {
     setEditingId(null)
@@ -247,7 +258,8 @@ export function PicklistEditor({ spec, canEdit }: { spec: PicklistSpec; canEdit:
   async function saveNew() {
     setBusy(true)
     try {
-      const payload = fromDraft(spec, draft)
+      // Inside a parent row, the parent is filled in for you.
+      const payload = fromDraft(spec, parent ? { ...draft, [parent.key]: parent.value } : draft)
       const { data, error } = await supabase.from(spec.table).insert(payload).select().single()
       if (error) throw new Error(error.message)
       setRows((prev) => [...(prev ?? []), data as Row])
@@ -302,13 +314,15 @@ export function PicklistEditor({ spec, canEdit }: { spec: PicklistSpec; canEdit:
     setDeleteTarget(null)
   }
 
-  const colCount = tableFields.length + (canEdit ? 1 : 0)
+  const colCount = tableFields.length + (canEdit ? 1 : 0) + (childSpec ? 1 : 0)
 
   return (
     <div className="stack">
       <div className="page__head" style={{ marginBottom: 0 }}>
         <div>
-          <h2 className="page__title">{spec.title}</h2>
+          {parent
+            ? <div role="heading" aria-level={3} style={{ fontSize: 'var(--text-sm)', fontWeight: 500 }}>{spec.title}</div>
+            : <h2 className="page__title">{spec.title}</h2>}
         </div>
         {canEdit && !adding ? (
           <div style={{ display: 'flex', gap: 8 }}>
@@ -349,10 +363,11 @@ export function PicklistEditor({ spec, canEdit }: { spec: PicklistSpec; canEdit:
           />
         </div>
       ) : (
-        <div className="tablewrap">
+        <div className="tablewrap" style={parent ? { border: 'none', boxShadow: 'none', borderRadius: 0, background: 'transparent' } : undefined}>
           <table className="table">
             <thead>
               <tr>
+                {childSpec ? <th style={{ width: '44px' }} aria-label={childSpec.title} /> : null}
                 {tableFields.map((f) => (
                   <th key={f.key} style={f.width ? { width: f.width } : undefined}>{f.label}</th>
                 ))}
@@ -362,6 +377,7 @@ export function PicklistEditor({ spec, canEdit }: { spec: PicklistSpec; canEdit:
             <tbody>
               {adding ? (
                 <tr>
+                  {childSpec ? <td className="is-editing" /> : null}
                   {tableFields.map((f) => (
                     <td key={f.key} className="is-editing">
                       <FieldControl
@@ -390,8 +406,23 @@ export function PicklistEditor({ spec, canEdit }: { spec: PicklistSpec; canEdit:
                 const id = String(row.id)
                 const isEditing = editingId === id
                 const inactive = row.is_active === false
+                const open = openId === id
                 return (
-                  <tr key={id}>
+                  <Fragment key={id}>
+                  <tr>
+                    {childSpec ? (
+                      <td>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={open ? `Hide ${childSpec.title.toLowerCase()}` : `Show ${childSpec.title.toLowerCase()}`}
+                          aria-expanded={open}
+                          onClick={() => setOpenId(open ? null : id)}
+                        >
+                          {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                        </Button>
+                      </td>
+                    ) : null}
                     {tableFields.map((f) => (
                       <td
                         key={f.key}
@@ -449,6 +480,14 @@ export function PicklistEditor({ spec, canEdit }: { spec: PicklistSpec; canEdit:
                       </td>
                     ) : null}
                   </tr>
+                  {open && childSpec && spec.children ? (
+                    <tr>
+                      <td colSpan={colCount} style={{ background: 'var(--surface-2, #f6f2ec)', padding: 'var(--space-3) var(--space-4)' }}>
+                        <PicklistEditor spec={childSpec} canEdit={canEdit} parent={{ key: spec.children.parentKey, value: id }} />
+                      </td>
+                    </tr>
+                  ) : null}
+                  </Fragment>
                 )
               })}
             </tbody>

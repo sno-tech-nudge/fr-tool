@@ -14,7 +14,7 @@ const LAYOUT_KEY = 'fr.configNav'
 /** Picklist slug → the side menu's group. */
 const GROUP_OF: Record<string, string> = {
   'pipeline-stages': 'Pipeline', 'loss-reasons': 'Pipeline', 'capital-categories': 'Pipeline',
-  programs: 'Products', projects: 'Products',
+  programs: 'Products', 'product-heads': 'Products',
   'bank-accounts': 'Money', currencies: 'Money', 'fx-rates': 'Money',
   'milestone-types': 'Reporting', 'milestone-templates': 'Reporting',
   settings: 'System',
@@ -55,7 +55,7 @@ function AdminLayout() {
 
   const superAdmin = access.erpRole === 'super_admin'
   const sections: Section[] = [
-    ...PICKLIST_SPECS.map((s) => ({
+    ...PICKLIST_SPECS.filter((s) => !s.hideInMenu).map((s) => ({
       key: s.slug, label: s.tab, to: '/admin/$slug', slug: s.slug,
       group: GROUP_OF[s.slug] ?? 'System', show: access.isManager,
     })),

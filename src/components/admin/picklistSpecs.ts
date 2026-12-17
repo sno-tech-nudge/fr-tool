@@ -40,6 +40,10 @@ export type PicklistSpec = {
   deleteProtected?: boolean
   /** Rows edited on their own page, left out of this list. */
   hiddenRows?: { column: string; values: string[] }
+  /** Rows of another list that belong to each row, opened with an arrow on the row. */
+  children?: { slug: string; parentKey: string }
+  /** Edited inside its parent's list, so left out of the side menu. */
+  hideInMenu?: boolean
 }
 
 const ACTIVE: FieldSpec = { key: 'is_active', label: 'Active', type: 'boolean' }
@@ -87,8 +91,10 @@ export const PICKLIST_SPECS: PicklistSpec[] = [
     description: 'EUP is the legacy name for EIP — never add an EUP row, map it to EIP.',
     orderBy: [{ column: 'sort_order' }],
     deleteProtected: true,
+    // Each product's sub-products open under it, from the arrow on its row.
+    children: { slug: 'projects', parentKey: 'program_id' },
     fields: [
-      SORT,
+      { ...SORT, hideInTable: true },
       { key: 'code', label: 'Code', type: 'text', required: true, immutable: true, help: 'Resolution key — cannot change later.' },
       { key: 'name', label: 'Name', type: 'text', required: true },
       { key: 'description', label: 'Description', type: 'textarea', hideInTable: true },
@@ -108,6 +114,7 @@ export const PICKLIST_SPECS: PicklistSpec[] = [
     table: 'fr_projects',
     tab: 'Sub-products',
     title: 'Sub-products',
+    hideInMenu: true,
     description: 'Sub-products under a product. Codes are resolution keys and must be unique within their product.',
     orderBy: [{ column: 'code' }],
     fields: [
@@ -119,6 +126,23 @@ export const PICKLIST_SPECS: PicklistSpec[] = [
       { key: 'name', label: 'Name', type: 'text', required: true },
       { key: 'geography', label: 'Geography', type: 'text' },
       ACTIVE,
+    ],
+  },
+  {
+    slug: 'product-heads',
+    table: 'fr_program_heads',
+    tab: 'Product heads',
+    title: 'Product heads',
+    orderBy: [{ column: 'program_id' }],
+    fields: [
+      {
+        key: 'program_id', label: 'Product', type: 'fk', required: true,
+        fk: { table: 'fr_programs', valueKey: 'id', labelKeys: ['code', 'name'] },
+      },
+      {
+        key: 'employee_id', label: 'Person', type: 'fk', required: true,
+        fk: { table: 'employees', valueKey: 'id', labelKeys: ['name'] },
+      },
     ],
   },
   {
