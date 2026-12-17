@@ -209,6 +209,13 @@ export function PicklistEditor({
     () => spec.fields.filter((f) => !f.hideInTable && f.key !== parent?.key), [spec, parent?.key])
   const childSpec = spec.children ? specBySlug(spec.children.slug) : undefined
   const [openId, setOpenId] = useState<string | null>(null)
+  const [showHistory, setShowHistory] = useState(false)
+  // With latestBy, only each group's newest row shows unless history is open.
+  const shownRows = useMemo(() => {
+    if (!rows || !spec.latestBy || showHistory) return rows
+    const seen = new Set<unknown>()
+    return rows.filter((r) => { const k = r[spec.latestBy!]; if (seen.has(k)) return false; seen.add(k); return true })
+  }, [rows, spec.latestBy, showHistory])
 
   /* ---- load rows ---- */
   const load = useCallback(async () => {
@@ -402,7 +409,7 @@ export function PicklistEditor({
                 </tr>
               ) : null}
 
-              {rows.map((row) => {
+              {(shownRows ?? []).map((row) => {
                 const id = String(row.id)
                 const isEditing = editingId === id
                 const inactive = row.is_active === false
@@ -494,6 +501,11 @@ export function PicklistEditor({
           </table>
         </div>
       )}
+      {spec.latestBy && rows && rows.length > (shownRows?.length ?? 0) || (spec.latestBy && showHistory) ? (
+        <button type="button" className="linkbutton" style={{ alignSelf: 'flex-start', font: 'inherit', fontSize: 'var(--text-sm)', fontWeight: 400, color: 'var(--text-muted)', background: 'none', border: 0, padding: 0, cursor: 'pointer' }} onClick={() => setShowHistory((v) => !v)}>
+          {showHistory ? 'Hide history' : 'View history'}
+        </button>
+      ) : null}
 
       <ConfirmDialog
         open={deleteTarget !== null}

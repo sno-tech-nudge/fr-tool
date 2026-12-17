@@ -44,6 +44,8 @@ export type PicklistSpec = {
   children?: { slug: string; parentKey: string }
   /** Edited inside its parent's list, so left out of the side menu. */
   hideInMenu?: boolean
+  /** Show only the first row (in orderBy order) per value of this column; the rest behind View history. */
+  latestBy?: string
 }
 
 const ACTIVE: FieldSpec = { key: 'is_active', label: 'Active', type: 'boolean' }
@@ -202,6 +204,8 @@ export const PICKLIST_SPECS: PicklistSpec[] = [
     description:
       'Rate is INR per 1 unit of the currency. Refresh rates adds the day\'s rate for every active currency; older rates and manual ones are kept.',
     orderBy: [{ column: 'rate_date', ascending: false }, { column: 'currency_code' }],
+    // Today's rate per currency; older ones under View history.
+    latestBy: 'currency_code',
     fields: [
       { key: 'rate_date', label: 'Date', type: 'date', required: true },
       {
