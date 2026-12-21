@@ -26,7 +26,6 @@ import { restoreFilters, useRememberFilters } from '../lib/rememberedFilters'
 import { SearchSelect } from '../components/SearchSelect'
 import { useIsMobile, useIsStandalone } from '../lib/pwa'
 import { useHniOrgIds, withoutHni } from '../lib/hni'
-import { PRIORITIES, priorityRank, priorityTone } from '../lib/priority'
 
 export const Route = createFileRoute('/_app/opportunities/')({
   beforeLoad: (opts) => restoreFilters('deals', '/opportunities', opts),
@@ -36,7 +35,7 @@ export const Route = createFileRoute('/_app/opportunities/')({
 // view: unset means the device's own default (board on a laptop, list on a phone).
 const DEFAULTS = {
   view: '', page: '', q: '', owner: '', capital_category: '', deal_category: '',
-  fy: '', quarter: '', open: '', hni: '', priority: '',
+  fy: '', quarter: '', open: '', hni: '', sort: '',
 }
 
 const SELECT_COLS = '*, fr_organisations(id, name)'
@@ -49,12 +48,11 @@ const pgQuote = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 
 /** Phones show the list a page at a time; laptops show it whole. */
 const PHONE_PAGE_SIZE = 50
-type SortKey = 'name' | 'company' | 'stage' | 'priority' | 'amount' | 'close' | 'owner'
+type SortKey = 'name' | 'company' | 'stage' | 'amount' | 'close' | 'owner'
 
 /** What the Excel export reads: the same deals, with the organisation's name. */
 type ExportDeal = {
   id: string
-  priority?: string | null
   name: string
   capital_category: string
   deal_category: string | null
@@ -176,8 +174,6 @@ function OpportunitiesPage() {
     if (quarters.length) q = q.in('fiscal_quarter', quarters)
 
     if (filters.hni !== 'show' && hniIds) q = withoutHni(q, hniIds)
-    if (filters.priority === 'none') q = q.is('priority', null)
-    else if (filters.priority) q = q.eq('priority', filters.priority)
 
     if (openOnly) {
       const terminal = stages.filter((s) => s.is_terminal).map((s) => s.id)
@@ -187,7 +183,7 @@ function OpportunitiesPage() {
   }, [
     filters.q, filters.owner, filters.capital_category, filters.deal_category,
     filters.fy, filters.quarter, openOnly, stages, ownerId, ownerText, ownerPersonName, collab,
-    filters.hni, hniIds, filters.priority,
+    filters.hni, hniIds,
   ])
 
   const load = useCallback(async () => {
@@ -239,7 +235,6 @@ function OpportunitiesPage() {
         { header: 'Deal', width: 38 },
         { header: 'Company', width: 30 },
         { header: 'Stage', width: 22 },
-        { header: 'Priority', width: 9 },
         { header: 'Status', width: 10 },
         { header: 'Capital category', width: 16 },
         { header: 'NBD / PM', width: 10 },
@@ -263,7 +258,7 @@ function OpportunitiesPage() {
         const stage = stageOf.get(d.stage_id)
         const pct = d.probability_pct ?? stage?.probability_pct ?? null
         return [
-          d.name, d.fr_organisations?.name ?? null, stage?.label ?? null, d.priority ?? null, status(stage),
+          d.name, d.fr_organisations?.name ?? null, stage?.label ?? null, status(stage),
           labelOf(CAPITAL_CATEGORIES, d.capital_category), d.deal_category,
           d.amount, d.currency, d.amount_inr, pct,
           d.amount_inr != null && pct != null ? Math.round((d.amount_inr * pct) / 100) : null,
@@ -288,7 +283,6 @@ function OpportunitiesPage() {
         ['HNI', filters.hni === 'show' ? 'Included' : 'Left out'],
         ['Financial year', fyText || 'All years'],
         ['Quarter', quarterText || 'All quarters'],
-        ['Priority', filters.priority === 'none' ? 'None' : filters.priority || 'All'],
         ['Status', openOnly ? 'Open only' : 'Including closed'],
         ['Deals exported', { value: deals.length, kind: 'int' }],
         ['Exported by', access.employeeName ?? ''],
@@ -375,7 +369,6 @@ function OpportunitiesPage() {
         case 'name': return text(o.name)
         case 'company': return text(o.fr_organisations?.name)
         case 'stage': return stageRank(o.stage_id)
-        case 'priority': return o.priority ? priorityRank(o.priority) : null
         case 'amount': return o.amount_inr ?? null
         case 'close': return o.expected_close_date ?? null
         case 'owner': return text(o.owner_name || ownerName(o.owner_user_id))
@@ -416,6 +409,14 @@ function OpportunitiesPage() {
           )}
         </div>
         <div className="row" style={{ gap: 'var(--space-3)' }}>
+          {isBoard ? (
+            <div style={{ width: 200 }}>
+              <Select aria-label="Sort each stage" value={filters.sort} onChange={(e) => setFilter('sort', e.currentTarget.value)}>
+                <option value="">Latest first</option>
+                <option value="amount">Highest amount first</option>
+              </Select>
+            </div>
+          ) : null}
           <div className="viewswitch">
             <button data-active={isBoard} onClick={() => setFilter('view', 'board')}>Board</button>
             <button data-active={!isBoard} onClick={() => setFilter('view', 'list')}>List</button>
@@ -447,11 +448,6 @@ function OpportunitiesPage() {
         <Select label="NBD / PM" style={{ width: 92 }} value={filters.deal_category} onChange={(e) => setFilter('deal_category', e.currentTarget.value)}>
           <option value="">All</option>
           {DEAL_CATEGORIES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </Select>
-        <Select label="Priority" style={{ width: 92 }} value={filters.priority} onChange={(e) => setFilter('priority', e.currentTarget.value)}>
-          <option value="">All</option>
-          {PRIORITIES.map((pr) => <option key={pr} value={pr}>{pr}</option>)}
-          <option value="none">None</option>
         </Select>
         <MultiSelect
           label="FY"
@@ -496,7 +492,7 @@ function OpportunitiesPage() {
           />
         </div>
       ) : isBoard ? (
-        <KanbanBoard stages={stages} cards={cards} onMove={(c, st) => void requestMove(c, st)} />
+        <KanbanBoard stages={stages} cards={cards} sortByAmount={filters.sort === 'amount'} onMove={(c, st) => void requestMove(c, st)} />
       ) : (
         <div className="tablewrap">
           <table className="table">
@@ -505,7 +501,6 @@ function OpportunitiesPage() {
                 {sortTh('name', 'Name')}
                 {sortTh('company', 'Company', '180px')}
                 {sortTh('stage', 'Stage', '170px')}
-                {sortTh('priority', 'Priority', '96px')}
                 {sortTh('amount', 'Amount', '130px')}
                 {sortTh('close', 'Close', '120px')}
                 {sortTh('owner', 'Owner', '150px')}
@@ -551,7 +546,6 @@ function OpportunitiesPage() {
                         {stage?.label ?? '—'}
                       </Badge>
                     </td>
-                    <td>{o.priority ? <Badge tone={priorityTone(o.priority) ?? 'outline'}>{o.priority}</Badge> : <span className="faint">—</span>}</td>
                     <td className="tn-num">{formatMoney(o.amount_inr)}</td>
                     <td className="tn-num muted">{formatDate(o.expected_close_date)}</td>
                     <td className="muted">{o.owner_name || ownerName(o.owner_user_id)}</td>

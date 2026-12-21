@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { PRIORITIES } from '../../lib/priority'
 import { supabase } from '../../lib/supabase'
 import { Button, Checkbox, Drawer, Input, Select, useToast } from '../ui'
 import {
@@ -48,8 +47,6 @@ export type Opportunity = {
   source_detail: string | null
   deal_category: string | null
   notes: string | null
-  /** P0, P1 or P2; blank until the owner picks one. */
-  priority?: string | null
 }
 
 type Currency = { code: string; name: string }
@@ -58,7 +55,7 @@ const EMPTY = {
   name: '', organisation_id: '', primary_contact_id: '', capital_category: 'programmatic',
   opportunity_type: 'new', stage_id: '', amount: '', currency: 'INR', probability_pct: '',
   expected_close_date: '', owner_name: '', pm_owner_user_id: '', geography: '', next_step: '', next_step_date: '',
-  deal_category: 'NBD', is_confidential: false, notes: '', priority: '',
+  deal_category: 'NBD', is_confidential: false, notes: '',
 }
 type Draft = typeof EMPTY
 
@@ -74,7 +71,6 @@ function toDraft(
     capital_category: o.capital_category ?? 'programmatic',
     opportunity_type: o.opportunity_type ?? 'new',
     stage_id: o.stage_id ?? '',
-    priority: o.priority ?? '',
     amount: o.amount != null ? String(o.amount) : '',
     currency: o.currency ?? 'INR',
     probability_pct: o.probability_pct != null ? String(o.probability_pct) : '',
@@ -263,7 +259,6 @@ export function OpportunityForm({
         capital_category: draft.capital_category,
         opportunity_type: draft.opportunity_type,
         stage_id: draft.stage_id,
-        priority: draft.priority || null,
         amount,
         currency: draft.currency,
         amount_inr: amountInr,
@@ -355,19 +350,9 @@ export function OpportunityForm({
           companyChosen={Boolean(draft.organisation_id || newCompany)}
         />
 
-        <div className="row" style={{ gap: 'var(--space-4)', alignItems: 'flex-start' }}>
-          <div className="grow">
-            <Select label="Stage" required value={draft.stage_id} onChange={(e) => setStage(e.currentTarget.value)}>
-              {stages.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-            </Select>
-          </div>
-          <div style={{ width: 120 }}>
-            <Select label="Priority" value={draft.priority} onChange={(e) => setDraft((d) => ({ ...d, priority: e.currentTarget.value }))}>
-              <option value="">None</option>
-              {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
-            </Select>
-          </div>
-        </div>
+        <Select label="Stage" required value={draft.stage_id} onChange={(e) => setStage(e.currentTarget.value)}>
+          {stages.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </Select>
 
         <div className="row" style={{ gap: 'var(--space-4)', alignItems: 'flex-start' }}>
           <div className="grow">

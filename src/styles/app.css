@@ -1124,13 +1124,7 @@ html[data-app-shell="pwa"] .drawer__side { display: none; }
 .kcard__foot { display: flex; align-items: center; flex-wrap: wrap; gap: 2px var(--space-2); }
 .kcard__head { display: flex; align-items: flex-start; gap: var(--space-2); }
 .kcard__head > .kcard__name { flex: 1 1 auto; min-width: 0; }
-.kcard__prio {
-  flex: none; font-size: 0.625rem; font-weight: var(--weight-medium); line-height: 1;
-  padding: 3px 5px; border-radius: 3px; color: #fff; background: var(--text-faint);
-}
-.kcard__prio[data-tone="red"] { background: #a04036; }
-.kcard__prio[data-tone="amber"] { background: #c99a3d; }
-.kcard__prio[data-tone="green"] { background: #4a7c59; }
+
 .kcard__org {
   flex: 1 1 auto;
   min-width: 0;
@@ -2306,7 +2300,7 @@ html:not([data-app-shell="pwa"]) .filterbar--fit > .filterbar__withtoggle { flex
 html:not([data-app-shell="pwa"]) .filterbar__withtoggle > .toggle { position: absolute; top: 0; right: 0; height: auto; line-height: 1; }
 .filterpanel__actions > .exportmenu { align-self: center; }
 /* In a one-line filter row each box fills its own space (no fixed widths), so the gaps stay even. */
-html:not([data-app-shell="pwa"]) .filterbar--fit > .field > :not(.field__label),
+html:not([data-app-shell="pwa"]) .filterbar--fit > .field > :not(.field__label):not(.multiselect__panel),
 html:not([data-app-shell="pwa"]) .filterbar--fit .multiselect,
 html:not([data-app-shell="pwa"]) .filterbar--fit .multiselect__button { width: 100% !important; min-width: 0 !important; }
 

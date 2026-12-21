@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { priorityTone } from '../../lib/priority'
 import {
   DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors,
   type DragEndEvent, type DragStartEvent,
@@ -27,7 +26,6 @@ function Card({ card, dragging = false }: { card: BoardCard; dragging?: boolean 
         >
           {card.name}
         </Link>
-        {card.priority ? <span className="kcard__prio" data-tone={priorityTone(card.priority)}>{card.priority}</span> : null}
       </div>
       {/* The company name shows in full; amount and NBD/PM sit beside or under it. */}
       <div className="kcard__foot">
@@ -83,10 +81,12 @@ function Column({
 /* ---------- board ---------- */
 
 export function KanbanBoard({
-  stages, cards, onMove,
+  stages, cards, onMove, sortByAmount = false,
 }: {
   stages: Stage[]
   cards: BoardCard[]
+  /** Each stage lists its biggest deals first. */
+  sortByAmount?: boolean
   /** Called with the card and its target stage; the page owns validation. */
   onMove: (card: BoardCard, toStage: Stage) => void
 }) {
@@ -100,8 +100,9 @@ export function KanbanBoard({
     const map = new Map<string, BoardCard[]>()
     for (const s of stages) map.set(s.id, [])
     for (const c of cards) map.get(c.stage_id)?.push(c)
+    if (sortByAmount) for (const list of map.values()) list.sort((a, b) => (b.amount_inr ?? -1) - (a.amount_inr ?? -1))
     return map
-  }, [stages, cards])
+  }, [stages, cards, sortByAmount])
 
   const activeCard = activeId ? cards.find((c) => c.id === activeId) ?? null : null
 

@@ -6,7 +6,6 @@ import {
   Badge, Button, ConfirmDialog, DetailList, EmptyState, RagBadge, Skeleton, useToast,
 } from '../components/ui'
 import { ContractSummaryCard } from '../components/grants/ContractSummaryCard'
-import { useAccess } from '../lib/accessContext'
 import { ActivityFeed } from '../components/ActivityFeed'
 import { AgreementCell } from '../components/grants/AgreementCell'
 import { GrantForm, type Grant } from '../components/grants/GrantForm'
@@ -64,7 +63,6 @@ function GrantDetail() {
   const [deleting, setDeleting] = useState(false)
   const navigate = useNavigate()
   const toast = useToast()
-  const access = useAccess()
 
   /**
    * Soft delete, like everything else in the app — the row stays and can be
@@ -75,10 +73,7 @@ function GrantDetail() {
   async function deleteGrant() {
     if (!grant) return
     setDeleting(true)
-    const { error: err } = await supabase
-      .from('fr_grants')
-      .update({ deleted_at: new Date().toISOString(), updated_by: access.employeeId })
-      .eq('id', grant.id)
+    const { error: err } = await supabase.rpc('fr_soft_delete', { p_table: 'fr_grants', p_id: grant.id })
     setDeleting(false)
     if (err) { toast.error(err.message); return }
     toast.success('Grant deleted.')
@@ -288,14 +283,12 @@ function GrantDetail() {
       {tab === 'overview' ? (
         <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
           <ContractSummaryCard grant={grant} onSaved={setGrant} />
-          {/* Deleting money records is a manager's call, not everyone's. */}
-          {access.isManager ? (
-            <div className="row" style={{ justifyContent: 'flex-start' }}>
-              <Button variant="ghost" iconLeft={<Trash2 size={15} />} onClick={() => setConfirmDelete(true)}>
-                Delete grant
-              </Button>
-            </div>
-          ) : null}
+          {/* The grant's owners (and the manager and super admins) can delete it. */}
+          <div className="row" style={{ justifyContent: 'flex-start' }}>
+            <Button variant="ghost" iconLeft={<Trash2 size={15} />} data-edit onClick={() => setConfirmDelete(true)}>
+              Delete grant
+            </Button>
+          </div>
         </div>
       ) : null}
 

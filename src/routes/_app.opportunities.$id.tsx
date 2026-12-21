@@ -13,7 +13,6 @@ import { ActivityFeed } from '../components/ActivityFeed'
 import { ProposalOpen } from '../components/opportunities/ProposalFileField'
 import { DocumentsTab } from '../components/documents/DocumentsTab'
 import { useCanEdit } from '../lib/editRights'
-import { PRIORITIES } from '../lib/priority'
 import {
   CAPITAL_CATEGORIES, OPPORTUNITY_TYPES, PROPOSAL_STATUSES, PROPOSAL_TYPES, labelOf,
 } from '../lib/enums'
@@ -127,16 +126,6 @@ function OpportunityDetail() {
     if (toStage.terminal_type === 'won') setWonOpen(true)
   }
 
-  async function setPriority(value: string) {
-    if (!opp) return
-    const { data, error: err } = await supabase
-      .from('fr_opportunities').update({ priority: value || null, updated_by: access.employeeId })
-      .eq('id', opp.id).select('priority').single()
-    if (err) { toast.error(err.message); return }
-    setOpp((o) => (o ? { ...o, priority: (data as { priority: string | null }).priority } : o))
-    toast.success(value ? `Priority set to ${value}.` : 'Priority cleared.')
-  }
-
   function requestStage(stageId: string) {
     const toStage = stages.find((s) => s.id === stageId)
     if (!toStage || !opp || toStage.id === opp.stage_id) return
@@ -211,17 +200,6 @@ function OpportunityDetail() {
                 disabled={moving || canEdit === false}
               >
                 {stages.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </Select>
-            </div>
-            <div style={{ width: 110 }}>
-              <Select
-                label="Priority"
-                value={opp.priority ?? ''}
-                onChange={(e) => void setPriority(e.currentTarget.value)}
-                disabled={canEdit === false}
-              >
-                <option value="">None</option>
-                {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
               </Select>
             </div>
             <Button variant="secondary" iconLeft={<Pencil size={15} />} data-edit onClick={() => setEditOpen(true)}>

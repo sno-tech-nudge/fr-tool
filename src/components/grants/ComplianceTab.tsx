@@ -769,10 +769,9 @@ function ReportDrawer({
     if (!row) return
     setConfirmRemove(false)
     setBusy(true)
-    const stamp = new Date().toISOString()
     if (row.milestone) {
-      const { error } = await supabase.from('fr_compliance_milestones')
-        .update({ deleted_at: stamp, updated_by: access.employeeId }).eq('id', row.milestone.id)
+      // Marked deleted through fr_soft_delete (sql/phase5/soft_delete.sql), which checks edit rights.
+      const { error } = await supabase.rpc('fr_soft_delete', { p_table: 'fr_compliance_milestones', p_id: row.milestone.id })
       if (error) { setBusy(false); toast.error(error.message); return }
     }
     if (row.period) {
@@ -780,8 +779,8 @@ function ReportDrawer({
         .select('id', { count: 'exact', head: true })
         .eq('report_period_id', row.period.id).is('deleted_at', null)
       if (!count) {
-        await supabase.from('fr_compliance_report_periods')
-          .update({ deleted_at: stamp, updated_by: access.employeeId }).eq('id', row.period.id)
+        const { error } = await supabase.rpc('fr_soft_delete', { p_table: 'fr_compliance_report_periods', p_id: row.period.id })
+        if (error) { setBusy(false); toast.error(error.message); return }
       }
     }
     setBusy(false)
