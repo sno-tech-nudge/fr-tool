@@ -73,6 +73,7 @@ export function AgreementCell({
         </a>
       ) : null}
       <Button
+        data-edit
         size="sm"
         variant="secondary"
         iconLeft={<Upload size={14} />}

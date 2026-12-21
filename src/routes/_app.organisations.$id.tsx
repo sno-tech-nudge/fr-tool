@@ -170,7 +170,7 @@ function OrganisationDetail() {
               ) : null}
             </div>
           </div>
-          <Button variant="secondary" iconLeft={<Pencil size={15} />} onClick={() => setEditOpen(true)}>
+          <Button variant="secondary" iconLeft={<Pencil size={15} />} data-write onClick={() => setEditOpen(true)}>
             Edit
           </Button>
         </div>
@@ -259,7 +259,7 @@ function OrgContacts({ organisationId, orgName }: { organisationId: string; orgN
         <Button
           size="sm"
           iconLeft={<Plus size={14} />}
-          onClick={() => { setEditing(null); setFormOpen(true) }}
+          data-write onClick={() => { setEditing(null); setFormOpen(true) }}
         >
           Add contact
         </Button>
@@ -277,7 +277,7 @@ function OrgContacts({ organisationId, orgName }: { organisationId: string; orgN
             title="No contacts yet"
             body={`Add the people you deal with at ${orgName}.`}
             action={
-              <Button iconLeft={<Plus size={15} />} onClick={() => { setEditing(null); setFormOpen(true) }}>
+              <Button iconLeft={<Plus size={15} />} data-write onClick={() => { setEditing(null); setFormOpen(true) }}>
                 Add contact
               </Button>
             }

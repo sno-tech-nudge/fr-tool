@@ -11,7 +11,6 @@
 /** Who an overdue stage escalates to, from the FR team's escalation matrix. */
 export const ESCALATION_RECIPIENTS = [
   { value: 'fr_owner', label: 'FR owner' },
-  { value: 'fr_lead', label: 'FR lead' },
   { value: 'pre_sales_rep', label: 'Pre-sales rep' },
   { value: 'cdo', label: 'CDO' },
 ] as const

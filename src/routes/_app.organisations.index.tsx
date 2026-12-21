@@ -94,7 +94,7 @@ function OrganisationsPage() {
     <div className="page">
       <div className="page__head">
         <h1 className="page__title">Companies</h1>
-        <Button iconLeft={<Plus size={15} />} onClick={() => setFormOpen(true)}>Add company</Button>
+        <Button iconLeft={<Plus size={15} />} data-write onClick={() => setFormOpen(true)}>Add company</Button>
       </div>
 
       <div className="filterbar">
@@ -139,7 +139,7 @@ function OrganisationsPage() {
           <EmptyState
             title="No companies found"
             body="Every donor, corporate and foundation lives here. Adjust the filters or add the first one."
-            action={<Button iconLeft={<Plus size={15} />} onClick={() => setFormOpen(true)}>Add company</Button>}
+            action={<Button iconLeft={<Plus size={15} />} data-write onClick={() => setFormOpen(true)}>Add company</Button>}
           />
         </div>
       ) : (

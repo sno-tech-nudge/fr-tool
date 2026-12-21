@@ -14,90 +14,108 @@ type Person = {
   is_active: boolean
 }
 
-const ERP_ROLES = [
+type Membership = {
+  user_id: string
+  fr_sub_role: string
+  focus: string | null
+  is_active: boolean
+  deleted_at: string | null
+}
+
+const ROLES = [
   { value: 'super_admin', label: 'Super admin' },
   { value: 'manager', label: 'Manager' },
   { value: 'member', label: 'Member' },
 ] as const
 
-/** Every module a manager can be scoped to. Only one exists so far. */
-const MODULES = [{ value: 'fundraising', label: 'Fundraising' }] as const
+/** A member's job on the team. Observers can view everything and change nothing. */
+const TEAM_ROLES = [
+  { value: 'pm', label: 'PM' },
+  { value: 'hunting', label: 'Hunting' },
+  { value: 'finance', label: 'Finance' },
+  { value: 'observer', label: 'Observer' },
+] as const
+type TeamRole = typeof TEAM_ROLES[number]['value']
 
-/**
- * How this person currently reaches the fundraising module, mirroring
- * is_fr_authorised(). Shown because "why can I not see them on the team page"
- * is otherwise a confusing question — a manager scoped to fundraising has full
- * access without any team-member row at all.
- */
-function frAccess(p: Person, onTeam: boolean): { tone: 'green' | 'outline'; label: string } {
-  if (!p.is_active) return { tone: 'outline', label: 'Inactive' }
-  if (p.erp_role === 'super_admin') return { tone: 'green', label: 'Via super admin' }
-  if (p.erp_role === 'manager' && p.managed_module === 'fundraising') {
-    return { tone: 'green', label: 'Via manager' }
-  }
-  if (onTeam) return { tone: 'green', label: 'Via team' }
-  return { tone: 'outline', label: 'No access' }
+/** fr_team_members keeps finance/observer as the sub-role and PM/Hunting as the focus. */
+function teamRoleOf(m: Membership | undefined): TeamRole | '' {
+  if (!m || !m.is_active || m.deleted_at) return ''
+  if (m.fr_sub_role === 'finance' || m.fr_sub_role === 'observer') return m.fr_sub_role
+  return m.focus === 'pm' || m.focus === 'hunting' ? m.focus : ''
 }
 
+function membershipFor(role: TeamRole) {
+  return role === 'finance' || role === 'observer'
+    ? { fr_sub_role: role, focus: null }
+    : { fr_sub_role: 'member', focus: role }
+}
+
+const PERSON_COLS = 'id, name, email, erp_role, managed_module, is_active'
+
 /**
- * Nucleus-level people administration: who holds which ERP role.
- *
- * This is deliberately its own screen rather than part of the FR team page —
- * `employees` belongs to Nucleus, not fundraising, so when the two merge this
- * whole screen lifts out and its two SQL statements are revoked (see
- * sql/phase0/08_employees_role_admin.sql).
+ * Who uses the tool and how. Super admins and managers can do everything,
+ * Configuration included. Members also get a team role. Only a super admin
+ * adds people or changes their role (and never their own); a manager sets
+ * members' team roles.
  */
 export function People() {
   const toast = useToast()
-  const meId = useAccess().employeeId
+  const access = useAccess()
+  const meId = access.employeeId
+  const superAdmin = access.erpRole === 'super_admin'
   const [people, setPeople] = useState<Person[] | null>(null)
-  const [teamIds, setTeamIds] = useState<Set<string>>(new Set())
+  const [members, setMembers] = useState<Map<string, Membership>>(new Map())
   const [error, setError] = useState<string | null>(null)
   const [savingId, setSavingId] = useState<string | null>(null)
   const [newName, setNewName] = useState('')
   const [newEmail, setNewEmail] = useState('')
   const [newRole, setNewRole] = useState('member')
+  const [newTeamRole, setNewTeamRole] = useState<TeamRole>('pm')
   const [adding, setAdding] = useState(false)
 
   const load = useCallback(async () => {
     setPeople(null)
     setError(null)
     const [staff, team] = await Promise.all([
-      supabase.from('employees')
-        .select('id, name, email, erp_role, managed_module, is_active')
-        .order('name'),
-      supabase.from('fr_team_members').select('user_id').is('deleted_at', null).eq('is_active', true),
+      supabase.from('employees').select(PERSON_COLS).order('name'),
+      supabase.from('fr_team_members').select('user_id, fr_sub_role, focus, is_active, deleted_at'),
     ])
     if (staff.error) { setError(staff.error.message); setPeople([]); return }
     setPeople((staff.data ?? []) as Person[])
-    setTeamIds(new Set(((team.data ?? []) as Array<{ user_id: string }>).map((t) => t.user_id)))
+    setMembers(new Map(((team.data ?? []) as Membership[]).map((m) => [m.user_id, m])))
   }, [])
 
   useEffect(() => { void load() }, [load])
 
-  async function save(p: Person, patch: Partial<Person>) {
+  /** A manager reaches fundraising through managed_module, so the two move together. */
+  async function setRole(p: Person, role: string) {
+    const patch: Partial<Person> = { erp_role: role, managed_module: role === 'manager' ? 'fundraising' : null }
     setSavingId(p.id)
     const { data, error: err } = await supabase
-      .from('employees')
-      .update(patch)
-      .eq('id', p.id)
-      .select('id, name, email, erp_role, managed_module, is_active')
-      .single()
+      .from('employees').update(patch).eq('id', p.id).select(PERSON_COLS).single()
     setSavingId(null)
-
     if (err) {
-      toast.error(
-        err.message.includes('permission denied')
-          ? 'Only a super admin can change roles, and not their own.'
-          : err.message,
-      )
+      toast.error(err.message.includes('permission denied') ? 'Only a super admin can change roles, and not their own.' : err.message)
       return
     }
     setPeople((prev) => (prev ?? []).map((x) => (x.id === p.id ? (data as Person) : x)))
     toast.success('Role updated.')
   }
 
-  /** Adds someone to the staff list (sql/phase5/add_person.sql checks the rest). */
+  async function setTeamRole(userId: string, role: TeamRole): Promise<boolean> {
+    setSavingId(userId)
+    const { data, error: err } = await supabase
+      .from('fr_team_members')
+      .upsert({ user_id: userId, ...membershipFor(role), is_active: true, deleted_at: null }, { onConflict: 'user_id' })
+      .select('user_id, fr_sub_role, focus, is_active, deleted_at')
+      .single()
+    setSavingId(null)
+    if (err) { toast.error(err.message); return false }
+    setMembers((prev) => new Map(prev).set(userId, data as Membership))
+    return true
+  }
+
+  /** Adds someone (sql/phase5/add_person.sql checks the rest), with a team role if a member. */
   async function addPerson(e: React.FormEvent) {
     e.preventDefault()
     if (!newName.trim() || !newEmail.trim()) { toast.error('Enter a name and an email.'); return }
@@ -105,22 +123,16 @@ export function People() {
     const { data, error: err } = await supabase
       .rpc('fr_add_person', { p_name: newName, p_email: newEmail, p_erp_role: newRole })
       .single()
-    setAdding(false)
-    if (err) { toast.error(err.message); return }
+    if (err) { setAdding(false); toast.error(err.message); return }
     const added = data as Person
+    if (newRole === 'member') await setTeamRole(added.id, newTeamRole)
+    setAdding(false)
     setPeople((prev) => [...(prev ?? []), added].sort((a, b) => a.name.localeCompare(b.name)))
     setNewName('')
     setNewEmail('')
     setNewRole('member')
+    setNewTeamRole('pm')
     toast.success(`Added ${added.name}`)
-  }
-
-  /** A manager with no module reaches nothing, so the two move together. */
-  function setRole(p: Person, role: string) {
-    const patch: Partial<Person> = { erp_role: role }
-    if (role !== 'manager') patch.managed_module = null
-    else if (!p.managed_module) patch.managed_module = 'fundraising'
-    void save(p, patch)
   }
 
   return (
@@ -129,20 +141,29 @@ export function People() {
         <h2 className="page__title">People</h2>
       </div>
 
-      <form className="card row" onSubmit={(e) => void addPerson(e)} style={{ gap: 'var(--space-3)', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-        <div style={{ flex: '1 1 200px' }}>
-          <Input label="Name" value={newName} onChange={(e) => setNewName(e.currentTarget.value)} disabled={adding} />
-        </div>
-        <div style={{ flex: '1 1 260px' }}>
-          <Input label="Email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.currentTarget.value)} disabled={adding} />
-        </div>
-        <div style={{ flex: '0 0 170px' }}>
-          <Select label="ERP role" value={newRole} onChange={(e) => setNewRole(e.currentTarget.value)} disabled={adding}>
-            {ERP_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-          </Select>
-        </div>
-        <Button type="submit" disabled={adding}>{adding ? 'Adding…' : 'Add person'}</Button>
-      </form>
+      {superAdmin ? (
+        <form className="card row" onSubmit={(e) => void addPerson(e)} style={{ gap: 'var(--space-3)', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 200px' }}>
+            <Input label="Name" value={newName} onChange={(e) => setNewName(e.currentTarget.value)} disabled={adding} />
+          </div>
+          <div style={{ flex: '1 1 260px' }}>
+            <Input label="Email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.currentTarget.value)} disabled={adding} />
+          </div>
+          <div style={{ flex: '0 0 150px' }}>
+            <Select label="Role" value={newRole} onChange={(e) => setNewRole(e.currentTarget.value)} disabled={adding}>
+              {ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+            </Select>
+          </div>
+          {newRole === 'member' ? (
+            <div style={{ flex: '0 0 150px' }}>
+              <Select label="Team role" value={newTeamRole} onChange={(e) => setNewTeamRole(e.currentTarget.value as TeamRole)} disabled={adding}>
+                {TEAM_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+              </Select>
+            </div>
+          ) : null}
+          <Button type="submit" disabled={adding}>{adding ? 'Adding…' : 'Add person'}</Button>
+        </form>
+      ) : null}
 
       {error ? (
         <div className="card">
@@ -153,10 +174,10 @@ export function People() {
           />
         </div>
       ) : people === null ? (
-        <TableSkeleton rows={4} cols={5} />
+        <TableSkeleton rows={4} cols={4} />
       ) : people.length === 0 ? (
         <div className="card">
-          <EmptyState title="No employees" body="Nobody has an employees record yet." />
+          <EmptyState title="No people yet" />
         </div>
       ) : (
         <div className="tablewrap">
@@ -165,15 +186,14 @@ export function People() {
               <tr>
                 <th>Name</th>
                 <th>Email</th>
-                <th style={{ width: '170px' }}>ERP role</th>
-                <th style={{ width: '170px' }}>Manages</th>
-                <th style={{ width: '140px' }}>FR access</th>
+                <th style={{ width: '170px' }}>Role</th>
+                <th style={{ width: '170px' }}>Team role</th>
               </tr>
             </thead>
             <tbody>
               {people.map((p) => {
                 const isMe = p.id === meId
-                const access = frAccess(p, teamIds.has(p.id))
+                const teamRole = teamRoleOf(members.get(p.id))
                 return (
                   <tr key={p.id}>
                     <td>
@@ -185,31 +205,29 @@ export function People() {
                     <td>
                       <Select
                         value={p.erp_role}
-                        aria-label={`ERP role for ${p.name}`}
-                        disabled={isMe || savingId === p.id}
-                        onChange={(e) => setRole(p, e.currentTarget.value)}
+                        aria-label={`Role for ${p.name}`}
+                        disabled={!superAdmin || isMe || savingId === p.id}
+                        onChange={(e) => void setRole(p, e.currentTarget.value)}
                       >
-                        {ERP_ROLES.map((r) => (
-                          <option key={r.value} value={r.value}>{r.label}</option>
-                        ))}
+                        {ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                       </Select>
                     </td>
                     <td>
-                      {p.erp_role === 'manager' ? (
+                      {p.erp_role === 'member' ? (
                         <Select
-                          value={p.managed_module ?? ''}
-                          aria-label={`Module managed by ${p.name}`}
-                          disabled={isMe || savingId === p.id}
-                          onChange={(e) => void save(p, { managed_module: e.currentTarget.value || null })}
+                          value={teamRole}
+                          aria-label={`Team role for ${p.name}`}
+                          disabled={!access.isManager || savingId === p.id}
+                          onChange={(e) => void setTeamRole(p.id, e.currentTarget.value as TeamRole)}
                         >
-                          <option value="">No module</option>
-                          {MODULES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                          {/* Only shown until a role is picked; never a choice in itself. */}
+                          {teamRole === '' ? <option value="" disabled>Choose</option> : null}
+                          {TEAM_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                         </Select>
                       ) : (
                         <span className="faint">—</span>
                       )}
                     </td>
-                    <td><Badge tone={access.tone}>{access.label}</Badge></td>
                   </tr>
                 )
               })}
@@ -217,7 +235,6 @@ export function People() {
           </table>
         </div>
       )}
-
     </div>
   )
 }

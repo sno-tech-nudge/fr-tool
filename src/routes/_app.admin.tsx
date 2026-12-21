@@ -59,10 +59,9 @@ function AdminLayout() {
       key: s.slug, label: s.tab, to: '/admin/$slug', slug: s.slug,
       group: GROUP_OF[s.slug] ?? 'System', show: access.isManager,
     })),
-    { key: 'team', label: 'Team members', to: '/admin/team', group: 'Team', show: access.isManager },
     { key: 'notifications', label: 'Notifications', to: '/admin/notifications', group: 'Team', show: true },
     // Nucleus-wide roles, not fundraising's — super admins only.
-    { key: 'people', label: 'People', to: '/admin/people', group: 'Team', show: superAdmin },
+    { key: 'people', label: 'People', to: '/admin/people', group: 'Team', show: access.isManager },
     { key: 'health', label: 'Health rules', to: '/admin/health', group: 'System', show: superAdmin },
     { key: 'feedback', label: 'Feedback', to: '/admin/feedback', group: 'System', show: superAdmin },
     // Temporary, until everyone from Zoho is in the tool.

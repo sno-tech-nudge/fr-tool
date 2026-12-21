@@ -12,6 +12,8 @@ import { moveOpportunityStage, stageMoveRequirement, type StageMoveExtras } from
 import { ActivityFeed } from '../components/ActivityFeed'
 import { ProposalOpen } from '../components/opportunities/ProposalFileField'
 import { DocumentsTab } from '../components/documents/DocumentsTab'
+import { useCanEdit } from '../lib/editRights'
+import { PRIORITIES } from '../lib/priority'
 import {
   CAPITAL_CATEGORIES, OPPORTUNITY_TYPES, PROPOSAL_STATUSES, PROPOSAL_TYPES, labelOf,
 } from '../lib/enums'
@@ -49,6 +51,8 @@ function OpportunityDetail() {
   const navigate = useNavigate()
 
   const [opp, setOpp] = useState<OppWithOrg | null>(null)
+  // Owners, collaborators, the manager and super admins edit; everyone else views.
+  const canEdit = useCanEdit('deal', id)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('overview')
@@ -123,6 +127,16 @@ function OpportunityDetail() {
     if (toStage.terminal_type === 'won') setWonOpen(true)
   }
 
+  async function setPriority(value: string) {
+    if (!opp) return
+    const { data, error: err } = await supabase
+      .from('fr_opportunities').update({ priority: value || null, updated_by: access.employeeId })
+      .eq('id', opp.id).select('priority').single()
+    if (err) { toast.error(err.message); return }
+    setOpp((o) => (o ? { ...o, priority: (data as { priority: string | null }).priority } : o))
+    toast.success(value ? `Priority set to ${value}.` : 'Priority cleared.')
+  }
+
   function requestStage(stageId: string) {
     const toStage = stages.find((s) => s.id === stageId)
     if (!toStage || !opp || toStage.id === opp.stage_id) return
@@ -163,7 +177,7 @@ function OpportunityDetail() {
   const weighted = ((opp.amount_inr ?? 0) * (opp.probability_pct ?? 0)) / 100
 
   return (
-    <div className="page">
+    <div className="page" data-readonly={canEdit === false ? 'true' : undefined}>
       <Link to="/opportunities" className="backlink"><ArrowLeft size={14} /> Deals</Link>
 
       <header className="rechead">
@@ -194,12 +208,23 @@ function OpportunityDetail() {
                 label="Stage"
                 value={opp.stage_id}
                 onChange={(e) => requestStage(e.currentTarget.value)}
-                disabled={moving}
+                disabled={moving || canEdit === false}
               >
                 {stages.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
               </Select>
             </div>
-            <Button variant="secondary" iconLeft={<Pencil size={15} />} onClick={() => setEditOpen(true)}>
+            <div style={{ width: 110 }}>
+              <Select
+                label="Priority"
+                value={opp.priority ?? ''}
+                onChange={(e) => void setPriority(e.currentTarget.value)}
+                disabled={canEdit === false}
+              >
+                <option value="">None</option>
+                {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
+              </Select>
+            </div>
+            <Button variant="secondary" iconLeft={<Pencil size={15} />} data-edit onClick={() => setEditOpen(true)}>
               Edit
             </Button>
           </div>
@@ -214,7 +239,7 @@ function OpportunityDetail() {
             dashboard. Picking up where the wizard left off will create it.
           </span>
           <span style={{ marginLeft: 'auto' }}>
-            <Button size="sm" onClick={() => setWonOpen(true)}>Create grant</Button>
+            <Button size="sm" data-edit onClick={() => setWonOpen(true)}>Create grant</Button>
           </span>
         </div>
       ) : null}
@@ -389,7 +414,7 @@ function ProgramsTab({ opportunityId }: { opportunityId: string }) {
     <div className="stack">
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         {!adding ? (
-          <Button size="sm" iconLeft={<Plus size={14} />} onClick={() => setAdding(true)}>Link program</Button>
+          <Button size="sm" iconLeft={<Plus size={14} />} data-edit onClick={() => setAdding(true)}>Link program</Button>
         ) : null}
       </div>
 
@@ -441,7 +466,7 @@ function ProgramsTab({ opportunityId }: { opportunityId: string }) {
                   <td className="muted">{r.fr_projects?.code ?? '—'}</td>
                   <td className="tn-num">{formatMoney(r.indicative_amount_inr)}</td>
                   <td className="col-actions">
-                    <Button size="sm" variant="ghost" aria-label="Remove" onClick={() => void remove(r.id)}>
+                    <Button size="sm" variant="ghost" aria-label="Remove" data-edit onClick={() => void remove(r.id)}>
                       <Trash2 size={15} />
                     </Button>
                   </td>
@@ -601,7 +626,7 @@ function ProposalsTab({ opportunityId }: { opportunityId: string }) {
     <div className="stack">
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         {!adding ? (
-          <Button size="sm" iconLeft={<Plus size={14} />} onClick={() => setAdding(true)}>Add proposal</Button>
+          <Button size="sm" iconLeft={<Plus size={14} />} data-edit onClick={() => setAdding(true)}>Add proposal</Button>
         ) : null}
       </div>
 
@@ -735,7 +760,7 @@ function CollaboratorsTab({ opportunityId }: { opportunityId: string }) {
 
   return (
     <div className="stack">
-      <div className="card">
+      <div className="card" data-edit>
         <div className="row row--wrap" style={{ alignItems: 'flex-end', gap: 'var(--space-4)' }}>
           <div className="grow" style={{ minWidth: 220 }}>
             <div className="field">
@@ -777,7 +802,7 @@ function CollaboratorsTab({ opportunityId }: { opportunityId: string }) {
                   <td className="muted">{r.employees?.email ?? '—'}</td>
                   <td className="tn-num muted">{formatDate(r.added_at)}</td>
                   <td className="col-actions">
-                    <Button size="sm" variant="ghost" aria-label="Remove" onClick={() => void remove(r.id)}>
+                    <Button size="sm" variant="ghost" aria-label="Remove" data-edit onClick={() => void remove(r.id)}>
                       <Trash2 size={15} />
                     </Button>
                   </td>

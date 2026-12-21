@@ -116,7 +116,7 @@ export function AllocationsTab({
 
   return (
     <div className="stack">
-      <div className="card stack">
+      <div className="card stack" data-edit>
         <div className="tn-micro">Add an allocation</div>
         <div className="row" style={{ gap: 'var(--space-3)', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <Select
@@ -193,7 +193,7 @@ export function AllocationsTab({
                         variant="ghost"
                         size="sm"
                         iconLeft={<Trash2 size={14} />}
-                        onClick={() => setConfirmDelete(r)}
+                        data-edit onClick={() => setConfirmDelete(r)}
                         aria-label="Remove allocation"
                       />
                     </td>

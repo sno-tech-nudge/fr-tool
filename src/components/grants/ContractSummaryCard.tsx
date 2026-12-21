@@ -49,7 +49,7 @@ export function ContractSummaryCard({
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <span className="tn-micro">Contract summary</span>
         {editing ? null : (
-          <Button size="sm" variant="ghost" iconLeft={<Pencil size={14} />} onClick={startEdit}>
+          <Button size="sm" variant="ghost" iconLeft={<Pencil size={14} />} data-edit onClick={startEdit}>
             Edit
           </Button>
         )}

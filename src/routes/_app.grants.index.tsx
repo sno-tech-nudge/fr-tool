@@ -207,7 +207,7 @@ function GrantsList({ views }: { views: React.ReactNode }) {
             </p>
           )}
         </div>
-        <Button iconLeft={<Plus size={15} />} onClick={() => setAddOpen(true)}>Add grant</Button>
+        <Button iconLeft={<Plus size={15} />} data-write onClick={() => setAddOpen(true)}>Add grant</Button>
       </div>
 
       {views}

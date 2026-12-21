@@ -90,7 +90,7 @@ export function DocumentsTab({
   const links = folderUrl || zohoUrl || opportunityId ? (
     <div className="row" style={{ gap: 'var(--space-2)' }}>
       {opportunityId ? (
-        <Button size="sm" iconLeft={<Plus size={14} />} onClick={() => setAdding(true)}>Add document</Button>
+        <Button size="sm" iconLeft={<Plus size={14} />} data-edit onClick={() => setAdding(true)}>Add document</Button>
       ) : null}
       {folderUrl ? (
         <a className="btn btn--secondary btn--sm" href={folderUrl} target="_blank" rel="noreferrer noopener">

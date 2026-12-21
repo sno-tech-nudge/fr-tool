@@ -1121,15 +1121,23 @@ html[data-app-shell="pwa"] .drawer__side { display: none; }
   overflow: hidden;
 }
 .kcard__name:hover { text-decoration: underline; }
-.kcard__foot { display: flex; align-items: center; gap: var(--space-2); }
+.kcard__foot { display: flex; align-items: center; flex-wrap: wrap; gap: 2px var(--space-2); }
+.kcard__head { display: flex; align-items: flex-start; gap: var(--space-2); }
+.kcard__head > .kcard__name { flex: 1 1 auto; min-width: 0; }
+.kcard__prio {
+  flex: none; font-size: 0.625rem; font-weight: var(--weight-medium); line-height: 1;
+  padding: 3px 5px; border-radius: 3px; color: #fff; background: var(--text-faint);
+}
+.kcard__prio[data-tone="red"] { background: #a04036; }
+.kcard__prio[data-tone="amber"] { background: #c99a3d; }
+.kcard__prio[data-tone="green"] { background: #4a7c59; }
 .kcard__org {
   flex: 1 1 auto;
   min-width: 0;
   font-size: 0.6875rem;
   color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Shown in full: long company names wrap rather than being cut off. */
+  overflow-wrap: anywhere;
 }
 .kcard__amount { flex: none; font-size: 0.6875rem; color: var(--text); }
 .kcard__tag {
@@ -2315,3 +2323,11 @@ html:not([data-app-shell="pwa"]) .filterbar--fit .multiselect__button { width: 1
 /* A switch at the right end of a filter row, level with the box labels (Companies). */
 html:not([data-app-shell="pwa"]) .filterbar__right { margin-left: auto; align-self: flex-start; }
 html:not([data-app-shell="pwa"]) .filterbar__right > .toggle { height: auto; line-height: 1; }
+/* View-only deal or grant (sql/phase5/edit_rights.sql): controls that change it are hidden. */
+[data-readonly="true"] [data-edit] { display: none !important; }
+/* Observers view everything and change nothing. */
+[data-observer="true"] [data-edit], [data-observer="true"] [data-write] { display: none !important; }
+/* Sortable table header: the label is the button; an arrow shows the direction. */
+.sortth { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; }
+.sortth:hover { color: var(--text); }
+.sortth:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }

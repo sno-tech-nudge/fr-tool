@@ -219,7 +219,7 @@ function ContactsPage() {
           >
             Upload contact
           </Button>
-          <Button iconLeft={<Plus size={15} />} onClick={openAdd}>Add contact</Button>
+          <Button iconLeft={<Plus size={15} />} data-write onClick={openAdd}>Add contact</Button>
         </div>
       </div>
 
@@ -266,7 +266,7 @@ function ContactsPage() {
           <EmptyState
             title="No contacts found"
             body="Contacts are the people behind each donor company. Adjust the filters or add one."
-            action={<Button iconLeft={<Plus size={15} />} onClick={openAdd}>Add contact</Button>}
+            action={<Button iconLeft={<Plus size={15} />} data-write onClick={openAdd}>Add contact</Button>}
           />
         </div>
       ) : (

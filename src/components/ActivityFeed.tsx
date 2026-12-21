@@ -189,7 +189,7 @@ export function ActivityFeed({
 
   return (
     <div className="stack">
-      <div className="card stack">
+      <div className="card stack" data-write>
         <div className="pillrow" role="radiogroup" aria-label="Activity type">
           {ACTIVITY_TYPES.map((t) => (
             <button
@@ -307,7 +307,7 @@ export function ActivityFeed({
                         size="sm"
                         variant="ghost"
                         iconLeft={<Pencil size={13} />}
-                        onClick={() => startEdit(a)}
+                        data-write onClick={() => startEdit(a)}
                         aria-label="Edit this entry"
                         style={{ marginLeft: 'auto' }}
                       >

@@ -11,7 +11,9 @@ export type FrAccess = {
   /** This user's employees.id — the value every owner_user_id FK stores. */
   employeeId: string | null
   employeeName: string | null
-  frSubRole: 'lead' | 'member' | 'finance' | null
+  frSubRole: 'member' | 'finance' | 'observer' | null
+  /** A member who can view everything and change nothing. */
+  isObserver: boolean
   /** Which half of the job: hunting new donors or managing existing partners. */
   frFocus: 'hunting' | 'pm' | null
   erpRole: string | null
@@ -25,6 +27,7 @@ const initial: FrAccess = {
   employeeId: null,
   employeeName: null,
   frSubRole: null,
+  isObserver: false,
   frFocus: null,
   erpRole: null,
   error: null,
@@ -133,6 +136,7 @@ export function useFrAccess(): FrAccess {
         employeeId: employee.data?.id ?? null,
         employeeName: employee.data?.name ?? null,
         frSubRole: activeMembership?.fr_sub_role ?? null,
+        isObserver: employee.data?.erp_role === 'member' && activeMembership?.fr_sub_role === 'observer',
         frFocus: activeMembership ? focus : null,
         erpRole: employee.data?.erp_role ?? null,
         error: rpcError ? rpcError.message : null,

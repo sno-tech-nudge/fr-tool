@@ -13,6 +13,7 @@ import { GrantForm, type Grant } from '../components/grants/GrantForm'
 import { AllocationsTab } from '../components/grants/AllocationsTab'
 import { TranchesTab } from '../components/grants/TranchesTab'
 import { ComplianceTab } from '../components/grants/ComplianceTab'
+import { useCanEdit } from '../lib/editRights'
 import {
   CAPITAL_CATEGORIES, GRANT_STATUSES, grantStatusTone, labelOf,
 } from '../lib/enums'
@@ -46,6 +47,8 @@ function GrantDetail() {
   const { accounts } = useBankAccounts()
 
   const [grant, setGrant] = useState<Grant | null>(null)
+  // Owners (and the deal's owners and collaborators), the manager and super admins edit; everyone else views.
+  const canEdit = useCanEdit('grant', id)
   const [org, setOrg] = useState<{ id: string; name: string } | null>(null)
   const [money, setMoney] = useState<Money | null>(null)
   const [loading, setLoading] = useState(true)
@@ -178,7 +181,7 @@ function GrantDetail() {
   const bank = accounts.find((a) => a.id === grant.bank_account_id)
 
   return (
-    <div className="page">
+    <div className="page" data-readonly={canEdit === false ? 'true' : undefined}>
       <Link to="/grants" className="backlink"><ArrowLeft size={14} /> Grants</Link>
 
       <header className="rechead">
@@ -208,7 +211,7 @@ function GrantDetail() {
               {grant.is_confidential ? <Badge tone="outline">Confidential</Badge> : null}
             </div>
           </div>
-          <Button variant="secondary" iconLeft={<Pencil size={15} />} onClick={() => setEditOpen(true)}>
+          <Button variant="secondary" iconLeft={<Pencil size={15} />} data-edit onClick={() => setEditOpen(true)}>
             Edit
           </Button>
         </div>

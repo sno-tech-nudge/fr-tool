@@ -327,11 +327,11 @@ export function ComplianceTab({
     <div className="stack">
       <div className="row" style={{ justifyContent: 'flex-end', gap: 'var(--space-3)' }}>
         {rows.length === 0 ? (
-          <Button variant="secondary" size="sm" iconLeft={<Wand2 size={14} />} onClick={() => setGenOpen(true)}>
+          <Button variant="secondary" size="sm" iconLeft={<Wand2 size={14} />} data-edit onClick={() => setGenOpen(true)}>
             Generate report timeline
           </Button>
         ) : null}
-        <Button size="sm" iconLeft={<CalendarPlus size={14} />} onClick={() => setCustomOpen(true)}>
+        <Button size="sm" iconLeft={<CalendarPlus size={14} />} data-edit onClick={() => setCustomOpen(true)}>
           Add custom timeline
         </Button>
       </div>
@@ -345,7 +345,7 @@ export function ComplianceTab({
           <EmptyState
             title="No report timeline yet"
             action={
-              <Button iconLeft={<Wand2 size={15} />} onClick={() => setGenOpen(true)}>
+              <Button iconLeft={<Wand2 size={15} />} data-edit onClick={() => setGenOpen(true)}>
                 Generate report timeline
               </Button>
             }
@@ -408,7 +408,7 @@ export function ComplianceTab({
                             <FileText size={14} aria-hidden="true" />
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 130 }}>{file.name}</span>
                           </button>
-                          <Button size="sm" variant="ghost" iconLeft={<RefreshCw size={13} />} onClick={() => setUploadFor(r)} title="Replace file" aria-label={`Replace ${file.name}`} />
+                          <Button size="sm" variant="ghost" iconLeft={<RefreshCw size={13} />} data-write onClick={() => setUploadFor(r)} title="Replace file" aria-label={`Replace ${file.name}`} />
                         </div>
                       ) : null}
                       {file?.added_by_name ? (
@@ -419,14 +419,14 @@ export function ComplianceTab({
                           {m?.document_url && /^https?:\/\//i.test(m.document_url) ? (
                             <a href={m.document_url} target="_blank" rel="noreferrer noopener" className="celllink">Open</a>
                           ) : null}
-                          <Button size="sm" variant="secondary" iconLeft={<Upload size={13} />} onClick={() => setUploadFor(r)}>
+                          <Button size="sm" variant="secondary" iconLeft={<Upload size={13} />} data-write onClick={() => setUploadFor(r)}>
                             Upload report
                           </Button>
                         </div>
                       )}
                     </td>
                     <td className="col-actions">
-                      <Button size="sm" variant="ghost" iconLeft={<Pencil size={14} />} onClick={() => setEditing(r)} aria-label="Edit report" title="Edit" />
+                      <Button size="sm" variant="ghost" iconLeft={<Pencil size={14} />} data-edit onClick={() => setEditing(r)} aria-label="Edit report" title="Edit" />
                     </td>
                   </tr>
                 )

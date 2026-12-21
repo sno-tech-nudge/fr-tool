@@ -30,6 +30,12 @@ function readStoredCollapsed(): boolean {
 function AppLayout() {
   const { session, loading, signOut } = useAuth()
   const access = useFrAccess()
+  // Observers view everything and change nothing: marked on <html> so the
+  // laptop and phone layouts both hide controls that would change data.
+  useEffect(() => {
+    if (access.isObserver) document.documentElement.dataset.observer = 'true'
+    else delete document.documentElement.dataset.observer
+  }, [access.isObserver])
   // Installed app or a phone-narrow window: the phone shell, same pages.
   const isStandalone = useIsStandalone()
   const isMobile = useIsMobile()

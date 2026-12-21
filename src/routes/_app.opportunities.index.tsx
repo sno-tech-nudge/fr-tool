@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
   Badge, Button, EmptyState, Pagination, SearchInput, Select, Skeleton, TableSkeleton, Toggle, useToast,
@@ -26,6 +26,7 @@ import { restoreFilters, useRememberFilters } from '../lib/rememberedFilters'
 import { SearchSelect } from '../components/SearchSelect'
 import { useIsMobile, useIsStandalone } from '../lib/pwa'
 import { useHniOrgIds, withoutHni } from '../lib/hni'
+import { PRIORITIES, priorityRank, priorityTone } from '../lib/priority'
 
 export const Route = createFileRoute('/_app/opportunities/')({
   beforeLoad: (opts) => restoreFilters('deals', '/opportunities', opts),
@@ -35,7 +36,7 @@ export const Route = createFileRoute('/_app/opportunities/')({
 // view: unset means the device's own default (board on a laptop, list on a phone).
 const DEFAULTS = {
   view: '', page: '', q: '', owner: '', capital_category: '', deal_category: '',
-  fy: '', quarter: '', open: '', hni: '',
+  fy: '', quarter: '', open: '', hni: '', priority: '',
 }
 
 const SELECT_COLS = '*, fr_organisations(id, name)'
@@ -48,10 +49,12 @@ const pgQuote = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 
 /** Phones show the list a page at a time; laptops show it whole. */
 const PHONE_PAGE_SIZE = 50
+type SortKey = 'name' | 'company' | 'stage' | 'priority' | 'amount' | 'close' | 'owner'
 
 /** What the Excel export reads: the same deals, with the organisation's name. */
 type ExportDeal = {
   id: string
+  priority?: string | null
   name: string
   capital_category: string
   deal_category: string | null
@@ -173,6 +176,8 @@ function OpportunitiesPage() {
     if (quarters.length) q = q.in('fiscal_quarter', quarters)
 
     if (filters.hni !== 'show' && hniIds) q = withoutHni(q, hniIds)
+    if (filters.priority === 'none') q = q.is('priority', null)
+    else if (filters.priority) q = q.eq('priority', filters.priority)
 
     if (openOnly) {
       const terminal = stages.filter((s) => s.is_terminal).map((s) => s.id)
@@ -182,7 +187,7 @@ function OpportunitiesPage() {
   }, [
     filters.q, filters.owner, filters.capital_category, filters.deal_category,
     filters.fy, filters.quarter, openOnly, stages, ownerId, ownerText, ownerPersonName, collab,
-    filters.hni, hniIds,
+    filters.hni, hniIds, filters.priority,
   ])
 
   const load = useCallback(async () => {
@@ -234,6 +239,7 @@ function OpportunitiesPage() {
         { header: 'Deal', width: 38 },
         { header: 'Company', width: 30 },
         { header: 'Stage', width: 22 },
+        { header: 'Priority', width: 9 },
         { header: 'Status', width: 10 },
         { header: 'Capital category', width: 16 },
         { header: 'NBD / PM', width: 10 },
@@ -257,7 +263,7 @@ function OpportunitiesPage() {
         const stage = stageOf.get(d.stage_id)
         const pct = d.probability_pct ?? stage?.probability_pct ?? null
         return [
-          d.name, d.fr_organisations?.name ?? null, stage?.label ?? null, status(stage),
+          d.name, d.fr_organisations?.name ?? null, stage?.label ?? null, d.priority ?? null, status(stage),
           labelOf(CAPITAL_CATEGORIES, d.capital_category), d.deal_category,
           d.amount, d.currency, d.amount_inr, pct,
           d.amount_inr != null && pct != null ? Math.round((d.amount_inr * pct) / 100) : null,
@@ -282,6 +288,7 @@ function OpportunitiesPage() {
         ['HNI', filters.hni === 'show' ? 'Included' : 'Left out'],
         ['Financial year', fyText || 'All years'],
         ['Quarter', quarterText || 'All quarters'],
+        ['Priority', filters.priority === 'none' ? 'None' : filters.priority || 'All'],
         ['Status', openOnly ? 'Open only' : 'Including closed'],
         ['Deals exported', { value: deals.length, kind: 'int' }],
         ['Exported by', access.employeeName ?? ''],
@@ -298,7 +305,13 @@ function OpportunitiesPage() {
 
   /* ---- stage move ---- */
 
-  function requestMove(card: BoardCard, toStage: Stage) {
+  async function requestMove(card: BoardCard, toStage: Stage) {
+    // Only the deal's owners, collaborators, the manager and super admins may move it.
+    const { data: can, error: canErr } = await supabase.rpc('fr_can_edit_deal', { p_opp: card.id })
+    if (!canErr && can === false) {
+      toast.error('Only this deal\'s owners and collaborators can move it.')
+      return
+    }
     // Anything with a precondition opens the dialog; the rest moves straight away.
     if (stageMoveRequirement(toStage) !== null) {
       setPendingMove({ card, toStage })
@@ -348,6 +361,43 @@ function OpportunitiesPage() {
   }
 
   const ownerName = (id: string) => employees.find((e) => e.id === id)?.name ?? '—'
+
+  /* ---- list sorting: click a column for ascending, again for descending, again for none ---- */
+  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' } | null>(null)
+  const cycleSort = (key: SortKey) => setSort((cur) =>
+    !cur || cur.key !== key ? { key, dir: 'asc' } : cur.dir === 'asc' ? { key, dir: 'desc' } : null)
+  const sortedCards = useMemo(() => {
+    if (!cards || !sort) return cards
+    const stageRank = (id: string) => stages.find((st) => st.id === id)?.sort_order ?? 99
+    const text = (v: string | null | undefined) => (v ?? '').toLowerCase()
+    const value = (o: BoardCard): string | number | null => {
+      switch (sort.key) {
+        case 'name': return text(o.name)
+        case 'company': return text(o.fr_organisations?.name)
+        case 'stage': return stageRank(o.stage_id)
+        case 'priority': return o.priority ? priorityRank(o.priority) : null
+        case 'amount': return o.amount_inr ?? null
+        case 'close': return o.expected_close_date ?? null
+        case 'owner': return text(o.owner_name || ownerName(o.owner_user_id))
+      }
+    }
+    const sign = sort.dir === 'asc' ? 1 : -1
+    // Blanks always go last, whichever way the column is sorted.
+    return [...cards].sort((a, b) => {
+      const va = value(a), vb = value(b)
+      if (va === null || va === '') return vb === null || vb === '' ? 0 : 1
+      if (vb === null || vb === '') return -1
+      return (typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb))) * sign
+    })
+  }, [cards, sort, stages, employees])
+  const sortTh = (key: SortKey, label: string, width?: string) => (
+    <th style={width ? { width } : undefined} aria-sort={sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className="sortth" onClick={() => cycleSort(key)}>
+        {label}
+        {sort?.key === key ? (sort.dir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />) : null}
+      </button>
+    </th>
+  )
   const stageOf = (id: string) => stages.find((s) => s.id === id)
 
 
@@ -371,7 +421,7 @@ function OpportunitiesPage() {
             <button data-active={!isBoard} onClick={() => setFilter('view', 'list')}>List</button>
           </div>
           <ExportMenu size="md" onExcel={exportExcel} />
-          <Button iconLeft={<Plus size={15} />} onClick={() => setFormOpen(true)}>Add deal</Button>
+          <Button iconLeft={<Plus size={15} />} data-write onClick={() => setFormOpen(true)}>Add deal</Button>
         </div>
       </div>
 
@@ -397,6 +447,11 @@ function OpportunitiesPage() {
         <Select label="NBD / PM" style={{ width: 92 }} value={filters.deal_category} onChange={(e) => setFilter('deal_category', e.currentTarget.value)}>
           <option value="">All</option>
           {DEAL_CATEGORIES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </Select>
+        <Select label="Priority" style={{ width: 92 }} value={filters.priority} onChange={(e) => setFilter('priority', e.currentTarget.value)}>
+          <option value="">All</option>
+          {PRIORITIES.map((pr) => <option key={pr} value={pr}>{pr}</option>)}
+          <option value="none">None</option>
         </Select>
         <MultiSelect
           label="FY"
@@ -437,26 +492,27 @@ function OpportunitiesPage() {
           <EmptyState
             title="No deals yet"
             body="Every deal lives here. Add one to get started."
-            action={<Button iconLeft={<Plus size={15} />} onClick={() => setFormOpen(true)}>Add deal</Button>}
+            action={<Button iconLeft={<Plus size={15} />} data-write onClick={() => setFormOpen(true)}>Add deal</Button>}
           />
         </div>
       ) : isBoard ? (
-        <KanbanBoard stages={stages} cards={cards} onMove={requestMove} />
+        <KanbanBoard stages={stages} cards={cards} onMove={(c, st) => void requestMove(c, st)} />
       ) : (
         <div className="tablewrap">
           <table className="table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th style={{ width: '180px' }}>Company</th>
-                <th style={{ width: '170px' }}>Stage</th>
-                <th style={{ width: '130px' }}>Amount</th>
-                <th style={{ width: '120px' }}>Close</th>
-                <th style={{ width: '150px' }}>Owner</th>
+                {sortTh('name', 'Name')}
+                {sortTh('company', 'Company', '180px')}
+                {sortTh('stage', 'Stage', '170px')}
+                {sortTh('priority', 'Priority', '96px')}
+                {sortTh('amount', 'Amount', '130px')}
+                {sortTh('close', 'Close', '120px')}
+                {sortTh('owner', 'Owner', '150px')}
               </tr>
             </thead>
             <tbody>
-              {(phone ? cards.slice((page - 1) * PHONE_PAGE_SIZE, page * PHONE_PAGE_SIZE) : cards).map((o) => {
+              {(phone ? (sortedCards ?? cards).slice((page - 1) * PHONE_PAGE_SIZE, page * PHONE_PAGE_SIZE) : (sortedCards ?? cards)).map((o) => {
                 const stage = stageOf(o.stage_id)
                 return (
                   <tr
@@ -495,6 +551,7 @@ function OpportunitiesPage() {
                         {stage?.label ?? '—'}
                       </Badge>
                     </td>
+                    <td>{o.priority ? <Badge tone={priorityTone(o.priority) ?? 'outline'}>{o.priority}</Badge> : <span className="faint">—</span>}</td>
                     <td className="tn-num">{formatMoney(o.amount_inr)}</td>
                     <td className="tn-num muted">{formatDate(o.expected_close_date)}</td>
                     <td className="muted">{o.owner_name || ownerName(o.owner_user_id)}</td>

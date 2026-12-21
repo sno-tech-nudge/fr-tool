@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { priorityTone } from '../../lib/priority'
 import {
   DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors,
   type DragEndEvent, type DragStartEvent,
@@ -17,15 +18,18 @@ export type BoardCard = Opportunity & {
 function Card({ card, dragging = false }: { card: BoardCard; dragging?: boolean }) {
   return (
     <article className={`kcard${dragging ? ' kcard--dragging' : ''}`}>
-      <Link
-        to="/opportunities/$id"
-        params={{ id: card.id }}
-        className="kcard__name"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {card.name}
-      </Link>
-      {/* Organisation, amount and NBD/PM share one line to keep the card short. */}
+      <div className="kcard__head">
+        <Link
+          to="/opportunities/$id"
+          params={{ id: card.id }}
+          className="kcard__name"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {card.name}
+        </Link>
+        {card.priority ? <span className="kcard__prio" data-tone={priorityTone(card.priority)}>{card.priority}</span> : null}
+      </div>
+      {/* The company name shows in full; amount and NBD/PM sit beside or under it. */}
       <div className="kcard__foot">
         <span className="kcard__org">{card.fr_organisations?.name ?? '—'}</span>
         <span className="tn-num kcard__amount">{formatMoney(card.amount_inr)}</span>

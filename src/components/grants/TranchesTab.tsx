@@ -156,11 +156,11 @@ export function TranchesTab({
           variant="secondary"
           size="sm"
           iconLeft={<Wand2 size={14} />}
-          onClick={() => setGenOpen(true)}
+          data-edit onClick={() => setGenOpen(true)}
         >
           Generate schedule
         </Button>
-        <Button size="sm" iconLeft={<Plus size={14} />} onClick={() => setAddOpen(true)}>
+        <Button size="sm" iconLeft={<Plus size={14} />} data-edit onClick={() => setAddOpen(true)}>
           Add instalment
         </Button>
       </div>
@@ -175,7 +175,7 @@ export function TranchesTab({
             title="No instalments scheduled"
             body="Generate an even schedule across the grant term, or add instalments one at a time."
             action={
-              <Button iconLeft={<Wand2 size={15} />} onClick={() => setGenOpen(true)}>
+              <Button iconLeft={<Wand2 size={15} />} data-edit onClick={() => setGenOpen(true)}>
                 Generate schedule
               </Button>
             }
@@ -244,7 +244,7 @@ export function TranchesTab({
                             size="sm"
                             variant="ghost"
                             iconLeft={<Trash2 size={14} />}
-                            onClick={() => setConfirmDelete(t)}
+                            data-edit onClick={() => setConfirmDelete(t)}
                             aria-label="Remove instalment"
                           />
                         </div>
