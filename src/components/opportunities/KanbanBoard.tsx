@@ -31,7 +31,7 @@ function Card({ card, dragging = false }: { card: BoardCard; dragging?: boolean 
       <div className="kcard__foot">
         <span className="kcard__org">{card.fr_organisations?.name ?? '—'}</span>
         <span className="tn-num kcard__amount">{formatMoney(card.amount_inr)}</span>
-        {card.deal_category ? <span className="kcard__tag">{card.deal_category}</span> : null}
+        {card.deal_category ? <span className="kcard__tag" data-cat={card.deal_category}>{card.deal_category}</span> : null}
       </div>
     </article>
   )
@@ -63,7 +63,7 @@ function Column({
   const total = cards.reduce((sum, c) => sum + (c.amount_inr ?? 0), 0)
 
   return (
-    <section className="kcol" ref={setNodeRef} data-over={isOver}>
+    <section className="kcol" ref={setNodeRef} data-over={isOver} style={stage.color ? ({ '--stage': stage.color } as React.CSSProperties) : undefined}>
       <header className="kcol__head">
         <span className="kcol__swatch" style={{ background: stage.color ?? 'var(--brown-500)' }} aria-hidden="true" />
         <span className="kcol__label">{stage.label}</span>

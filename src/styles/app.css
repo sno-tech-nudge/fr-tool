@@ -1031,8 +1031,9 @@ html[data-app-shell="pwa"] .drawer__side { display: none; }
   /* Without this the two-line name clamp reports a wide minimum and the
      column grows past its width. */
   min-width: 0;
-  background: var(--surface-sunken);
-  border: var(--border-width) solid var(--border);
+  /* A light tint of the stage colour set in Configuration → Pipeline stages. */
+  background: color-mix(in srgb, var(--stage, transparent) 13%, var(--surface-sunken));
+  border: var(--border-width) solid color-mix(in srgb, var(--stage, transparent) 28%, var(--border));
   border-radius: var(--radius-sm);
   padding: var(--space-2);
   min-height: 120px;
@@ -2330,3 +2331,7 @@ html:not([data-app-shell="pwa"]) .filterbar__right > .toggle { height: auto; lin
 /* A barely noticeable text link, for a rarely needed option (e.g. Direct new grant). */
 .quietlink { all: unset; cursor: pointer; font-size: var(--text-xs); color: var(--text-faint); }
 .quietlink:hover, .quietlink:focus-visible { color: var(--text-muted); text-decoration: underline; }
+/* NBD (hunting) in the brand brown, PM (partner management) in the deep blue: two
+   colours that do not clash with the red/amber/green used for status. */
+.kcard__tag[data-cat="NBD"] { color: var(--action, #693d30); background: color-mix(in srgb, var(--action, #693d30) 26%, #fff); border-color: color-mix(in srgb, var(--action, #693d30) 40%, #fff); }
+.kcard__tag[data-cat="PM"] { color: var(--fcra-blue); background: color-mix(in srgb, var(--fcra-blue) 26%, #fff); border-color: color-mix(in srgb, var(--fcra-blue) 40%, #fff); }
