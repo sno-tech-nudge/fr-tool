@@ -412,7 +412,7 @@ export function RemittanceDrawer({
       <ConfirmDialog
         open={removing !== null}
         title="Remove this receipt?"
-        body="It leaves the totals for this instalment and grant. The record is kept and can be restored in the database."
+        body="It will no longer count towards this grant."
         confirmLabel="Remove"
         destructive
         onCancel={() => setRemoving(null)}

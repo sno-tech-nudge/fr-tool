@@ -328,7 +328,7 @@ export function TranchesTab({
       <ConfirmDialog
         open={confirmDelete !== null}
         title="Remove this instalment?"
-        body="Any receipts recorded against it are removed too. This cannot be undone."
+        body="Its receipts will be removed too. This cannot be undone."
         confirmLabel="Remove"
         destructive
         onCancel={() => setConfirmDelete(null)}

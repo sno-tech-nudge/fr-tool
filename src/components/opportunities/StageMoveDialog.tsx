@@ -158,10 +158,6 @@ export function StageMoveDialog({
       setError(`Still needed: ${missing.map((m) => m.label.toLowerCase()).join(', ')}.`)
       return
     }
-    if (requirement === 'next_step' && !nextStep.trim()) {
-      setError('An open deal needs a next step.')
-      return
-    }
     onConfirm({
       lossReasonId: lossReasonId || null,
       lossNote,
@@ -251,7 +247,7 @@ export function StageMoveDialog({
             <>
               <p className="chartsub" style={{ margin: 0 }}>
                 {missing.length === 0
-                  ? `Everything ${toStage.label} needs is already on file — check it and move.`
+                  ? `Everything needed is filled in. Check it and move.`
                   : `${toStage.label} needs ${missing.length} more ${missing.length === 1 ? 'detail' : 'details'}.`}
               </p>
               {gates.map(renderGate)}
@@ -277,7 +273,6 @@ export function StageMoveDialog({
             <>
               <Input
                 label="Next step"
-                required
                 value={nextStep}
                 onChange={(e) => { setNextStep(e.currentTarget.value); setError(null) }}
               />

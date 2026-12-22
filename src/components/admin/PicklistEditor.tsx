@@ -510,7 +510,7 @@ export function PicklistEditor({
       <ConfirmDialog
         open={deleteTarget !== null}
         title="Delete this entry?"
-        body="If anything already references it the database will refuse — deactivate it instead."
+        body="If it is already being used, it cannot be deleted. Turn it off instead."
         confirmLabel="Delete"
         destructive
         busy={busy}

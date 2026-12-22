@@ -831,7 +831,7 @@ function ReportDrawer({
       <ConfirmDialog
         open={confirmRemove}
         title={`Remove ${draft.title || 'this report'}?`}
-        body="It leaves the timeline. Its file stays on the deal's Documents tab."
+        body="It will be removed from the list. Its file stays in the deal's documents."
         confirmLabel="Remove"
         destructive
         onCancel={() => setConfirmRemove(false)}

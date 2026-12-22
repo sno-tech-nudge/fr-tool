@@ -379,7 +379,7 @@ function ContactsPage() {
       <ConfirmDialog
         open={!!deleting}
         title={`Delete ${deleting?.full_name ?? 'this contact'}?`}
-        body="It is a soft delete — the row is kept and can be restored with SQL."
+        body="It will be removed from the tool."
         confirmLabel="Delete"
         destructive
         busy={deleteBusy}

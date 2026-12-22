@@ -52,7 +52,7 @@ export function DeleteRecord({ table, id, onDeleted, disabled = false, label }: 
         <ConfirmDialog
           open={confirming}
           title={`Delete this ${noun}?`}
-          body={`It disappears from every page, list and dashboard.`}
+          body={`It will be removed from the tool.`}
           confirmLabel="Delete"
           destructive
           busy={busy}

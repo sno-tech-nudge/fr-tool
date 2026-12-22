@@ -20,7 +20,7 @@ export function stageMoveRequirement(target: Stage | undefined): 'loss' | 'next_
   if (!target) return null
   if (target.terminal_type === 'lost') return 'loss'
   if (target.terminal_type === 'won') return null
-  // Every open opportunity must carry a next step (PRD FR-22).
+  // Open stages offer a next step (optional; the team asked for it not to be required).
   return 'next_step'
 }
 
