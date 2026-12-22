@@ -58,6 +58,7 @@ function OrganisationDetail() {
     if (typeof tabParam === 'string' && TABS.some((t) => t.key === tabParam)) setTab(tabParam as Tab)
   }, [tabParam])
   const [editOpen, setEditOpen] = useState(false)
+  const navigate = useNavigate()
   const [summary, setSummary] = useState<Summary | null>(null)
 
   const loadSummary = useCallback(async () => {
@@ -224,6 +225,7 @@ function OrganisationDetail() {
         organisation={org}
         onClose={() => setEditOpen(false)}
         onSaved={(next) => setOrg(next)}
+        onDeleted={() => void navigate({ to: '/organisations' })}
       />
     </div>
   )

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { DeleteRecord } from '../DeleteRecord'
 import { supabase } from '../../lib/supabase'
 import { Button, Checkbox, Drawer, Input, Select, Textarea, useToast } from '../ui'
 import { SearchSelect } from '../SearchSelect'
@@ -65,12 +66,14 @@ function toDraft(org: Organisation | null, defaultOwner: string, nameOf: (id: st
  * to warn about probable duplicates before an insert (PRD FR-06).
  */
 export function OrganisationForm({
-  open, organisation, onClose, onSaved,
+  open, organisation, onClose, onSaved, onDeleted,
 }: {
   open: boolean
   organisation: Organisation | null
   onClose: () => void
   onSaved: (org: Organisation, isNew: boolean) => void
+  /** Shown with a delete button when editing; called once it is deleted. */
+  onDeleted?: () => void
 }) {
   const toast = useToast()
   const access = useAccess()
@@ -186,6 +189,10 @@ export function OrganisationForm({
       width={520}
       footer={
         <>
+          {organisation && onDeleted ? (
+            <DeleteRecord table="fr_organisations" id={organisation.id} disabled={busy} onDeleted={() => { onClose(); onDeleted() }} />
+          ) : null}
+          <span className="grow" />
           <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
         </>

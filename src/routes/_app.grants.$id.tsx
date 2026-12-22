@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
+import { DeleteRecord } from '../components/DeleteRecord'
 import { Link, createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, Pencil } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
-  Badge, Button, ConfirmDialog, DetailList, EmptyState, RagBadge, Skeleton, useToast,
+  Badge, Button, DetailList, EmptyState, RagBadge, Skeleton,
 } from '../components/ui'
 import { ContractSummaryCard } from '../components/grants/ContractSummaryCard'
 import { ActivityFeed } from '../components/ActivityFeed'
@@ -59,26 +60,7 @@ function GrantDetail() {
     if (typeof tabParam === 'string' && TABS.some((t) => t.key === tabParam)) setTab(tabParam as Tab)
   }, [tabParam])
   const [editOpen, setEditOpen] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const [deleting, setDeleting] = useState(false)
   const navigate = useNavigate()
-  const toast = useToast()
-
-  /**
-   * Soft delete, like everything else in the app — the row stays and can be
-   * restored with SQL. Every dashboard view filters deleted grants, so its
-   * committed and received money leave the totals the moment this lands, and
-   * its tranches, remittances and milestones go with it.
-   */
-  async function deleteGrant() {
-    if (!grant) return
-    setDeleting(true)
-    const { error: err } = await supabase.rpc('fr_soft_delete', { p_table: 'fr_grants', p_id: grant.id })
-    setDeleting(false)
-    if (err) { toast.error(err.message); return }
-    toast.success('Grant deleted.')
-    void navigate({ to: '/grants' })
-  }
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -283,11 +265,9 @@ function GrantDetail() {
       {tab === 'overview' ? (
         <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
           <ContractSummaryCard grant={grant} onSaved={setGrant} />
-          {/* The grant's owners (and the manager and super admins) can delete it. */}
-          <div className="row" style={{ justifyContent: 'flex-start' }}>
-            <Button variant="ghost" iconLeft={<Trash2 size={15} />} data-edit onClick={() => setConfirmDelete(true)}>
-              Delete grant
-            </Button>
+          {/* The grant's owners, the manager and super admins can delete it. */}
+          <div className="row" style={{ justifyContent: 'flex-start' }} data-edit>
+            <DeleteRecord table="fr_grants" id={grant.id} label="Delete grant" onDeleted={() => void navigate({ to: '/grants' })} />
           </div>
         </div>
       ) : null}
@@ -322,18 +302,6 @@ function GrantDetail() {
 
       {tab === 'activity' ? <ActivityFeed parentType="grant" parentId={grant.id} /> : null}
 
-      <ConfirmDialog
-        open={confirmDelete}
-        title="Delete this grant?"
-        body={received > 0
-          ? `${formatMoney(received)} has been received against it. The grant, its schedule and its receipts all leave every dashboard. It can be restored with SQL.`
-          : 'It leaves the grants list and every dashboard, with its schedule and reporting. It can be restored with SQL.'}
-        confirmLabel="Delete"
-        destructive
-        busy={deleting}
-        onConfirm={() => void deleteGrant()}
-        onCancel={() => setConfirmDelete(false)}
-      />
 
       <GrantForm
         open={editOpen}

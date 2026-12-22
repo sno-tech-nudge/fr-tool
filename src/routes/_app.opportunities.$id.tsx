@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { DeleteRecord } from '../components/DeleteRecord'
 import { Link, createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
 import { AlertTriangle, ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -266,6 +267,13 @@ function OpportunityDetail() {
         </div>
       ) : null}
 
+      {tab === 'overview' ? (
+        /* The deal's owners, collaborators, the manager and super admins can delete it. */
+        <div className="row" style={{ justifyContent: 'flex-start', marginTop: 'var(--space-4)' }} data-edit>
+          <DeleteRecord table="fr_opportunities" id={opp.id} label="Delete deal" onDeleted={() => void navigate({ to: '/opportunities' })} />
+        </div>
+      ) : null}
+
       {tab === 'programs' ? <ProgramsTab opportunityId={opp.id} /> : null}
       {tab === 'activity' ? <ActivityFeed parentType="opportunity" parentId={opp.id} /> : null}
       {tab === 'documents' ? (
@@ -383,7 +391,8 @@ function ProgramsTab({ opportunityId }: { opportunityId: string }) {
   }
 
   async function remove(rowId: string) {
-    const { error } = await supabase.from('fr_opportunity_programs').delete().eq('id', rowId)
+    const { data: gone, error } = await supabase.from('fr_opportunity_programs').delete().eq('id', rowId).select('id')
+    if (!error && !gone?.length) { toast.error('Not removed: only this deal\'s owners can remove it.'); return }
     if (error) { toast.error(error.message); return }
     setRows((prev) => (prev ?? []).filter((r) => r.id !== rowId))
   }
@@ -729,7 +738,8 @@ function CollaboratorsTab({ opportunityId }: { opportunityId: string }) {
   }
 
   async function remove(rowId: string) {
-    const { error } = await supabase.from('fr_opportunity_collaborators').delete().eq('id', rowId)
+    const { data: gone, error } = await supabase.from('fr_opportunity_collaborators').delete().eq('id', rowId).select('id')
+    if (!error && !gone?.length) { toast.error('Not removed: only this deal\'s owners can remove it.'); return }
     if (error) { toast.error(error.message); return }
     setRows((prev) => (prev ?? []).filter((r) => r.id !== rowId))
   }

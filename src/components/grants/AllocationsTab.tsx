@@ -103,7 +103,8 @@ export function AllocationsTab({
   }
 
   async function remove(row: Allocation) {
-    const { error: err } = await supabase.from('fr_grant_allocations').delete().eq('id', row.id)
+    const { data: gone, error: err } = await supabase.from('fr_grant_allocations').delete().eq('id', row.id).select('id')
+    if (!err && !gone?.length) { toast.error('Not removed: only this record\'s owners can remove it.'); return }
     setConfirmDelete(null)
     if (err) { toast.error(err.message); return }
     setRows((prev) => (prev ?? []).filter((r) => r.id !== row.id))

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { DeleteRecord } from '../DeleteRecord'
 import { supabase } from '../../lib/supabase'
 import { Button, Checkbox, Drawer, Input, Select, useToast } from '../ui'
 import {
@@ -94,12 +95,14 @@ function toDraft(
  * rate on file so the pipeline can be summed in one currency.
  */
 export function OpportunityForm({
-  open, opportunity, onClose, onSaved,
+  open, opportunity, onClose, onSaved, onDeleted,
 }: {
   open: boolean
   opportunity: Opportunity | null
   onClose: () => void
   onSaved: (opp: Opportunity, isNew: boolean) => void
+  /** Shown with a delete button when editing; called once it is deleted. */
+  onDeleted?: () => void
 }) {
   const toast = useToast()
   const access = useAccess()
@@ -319,6 +322,10 @@ export function OpportunityForm({
       width={540}
       footer={
         <>
+          {opportunity && onDeleted ? (
+            <DeleteRecord table="fr_opportunities" id={opportunity.id} disabled={busy} onDeleted={() => { onClose(); onDeleted() }} />
+          ) : null}
+          <span className="grow" />
           <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
         </>

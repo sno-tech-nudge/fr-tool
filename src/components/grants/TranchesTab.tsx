@@ -137,7 +137,9 @@ export function TranchesTab({
 
   async function remove(t: Tranche) {
     setConfirmDelete(null)
-    const { error: err } = await supabase.from('fr_tranches').delete().eq('id', t.id)
+    // A delete the database refuses removes nothing and raises no error, so check.
+    const { data: gone, error: err } = await supabase.from('fr_tranches').delete().eq('id', t.id).select('id')
+    if (!err && !gone?.length) { toast.error('Not removed: only this record\'s owners can remove it.'); return }
     if (err) { toast.error(err.message); return }
     setRows((prev) => (prev ?? []).filter((r) => r.id !== t.id))
     toast.success('Instalment removed.')

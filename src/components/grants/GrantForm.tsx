@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { DeleteRecord } from '../DeleteRecord'
 import { supabase } from '../../lib/supabase'
 import { Button, Checkbox, Drawer, Input, Select, useToast } from '../ui'
 import { CAPITAL_CATEGORIES, GRANT_STATUSES } from '../../lib/enums'
@@ -83,12 +84,14 @@ function toDraft(g: Grant | null, nameOf: (id: string | null) => string): Draft 
  * an illegal option is just a slower error.
  */
 export function GrantForm({
-  open, grant, onClose, onSaved,
+  open, grant, onClose, onSaved, onDeleted,
 }: {
   open: boolean
   grant: Grant | null
   onClose: () => void
   onSaved: (g: Grant) => void
+  /** Shown with a delete button when editing; called once it is deleted. */
+  onDeleted?: () => void
 }) {
   const toast = useToast()
   const access = useAccess()
@@ -201,6 +204,10 @@ export function GrantForm({
       width={640}
       footer={
         <>
+          {grant && onDeleted ? (
+            <DeleteRecord table="fr_grants" id={grant.id} disabled={busy} onDeleted={() => { onClose(); onDeleted() }} />
+          ) : null}
+          <span className="grow" />
           <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
         </>
