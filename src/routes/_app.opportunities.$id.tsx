@@ -11,11 +11,11 @@ import { StageMoveDialog } from '../components/opportunities/StageMoveDialog'
 import { GrantWizard } from '../components/grants/GrantWizard'
 import { moveOpportunityStage, stageMoveRequirement, type StageMoveExtras } from '../components/opportunities/stageMove'
 import { ActivityFeed } from '../components/ActivityFeed'
-import { ProposalOpen } from '../components/opportunities/ProposalFileField'
 import { DocumentsTab } from '../components/documents/DocumentsTab'
 import { useCanEdit } from '../lib/editRights'
+import { GRANT_TABS, GrantPanel, type GrantSection } from '../components/grants/GrantPanel'
 import {
-  CAPITAL_CATEGORIES, OPPORTUNITY_TYPES, PROPOSAL_STATUSES, PROPOSAL_TYPES, labelOf,
+  CAPITAL_CATEGORIES, OPPORTUNITY_TYPES, labelOf,
 } from '../lib/enums'
 import { formatAmount, formatDate, formatDateTime, formatMoney } from '../lib/format'
 import { useAccess } from '../lib/accessContext'
@@ -26,7 +26,7 @@ import { useFrTeam } from '../hooks/useFrTeam'
 
 export const Route = createFileRoute('/_app/opportunities/$id')({ component: OpportunityDetail })
 
-type Tab = 'overview' | 'programs' | 'activity' | 'documents' | 'history' | 'proposals' | 'collaborators'
+type Tab = 'overview' | 'programs' | 'activity' | 'documents' | 'history' | 'collaborators' | GrantSection
 
 const TABS: Array<{ key: Tab; label: string }> = [
   { key: 'overview', label: 'Overview' },
@@ -34,7 +34,6 @@ const TABS: Array<{ key: Tab; label: string }> = [
   { key: 'activity', label: 'Activity' },
   { key: 'documents', label: 'Documents' },
   { key: 'history', label: 'Stage history' },
-  { key: 'proposals', label: 'Proposals' },
   { key: 'collaborators', label: 'Collaborators' },
 ]
 
@@ -59,7 +58,7 @@ function OpportunityDetail() {
   // A link can open a tab directly (?tab=activity), e.g. from a mention.
   const tabParam = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>).tab })
   useEffect(() => {
-    if (typeof tabParam === 'string' && TABS.some((t) => t.key === tabParam)) setTab(tabParam as Tab)
+    if (typeof tabParam === 'string' && [...TABS, ...GRANT_TABS].some((t) => t.key === tabParam)) setTab(tabParam as Tab)
   }, [tabParam])
   const [editOpen, setEditOpen] = useState(false)
   const [pendingStage, setPendingStage] = useState<Stage | null>(null)
@@ -108,6 +107,11 @@ function OpportunityDetail() {
   }, [opp, isWon])
 
   useEffect(() => { void checkGrant() }, [checkGrant])
+  // A grant tab asked for (from a link) on a deal with no grant falls back to Overview.
+  useEffect(() => {
+    const noGrant = linkedGrantId === null || (opp !== null && stages.length > 0 && !isWon)
+    if (noGrant && GRANT_TABS.some((t) => t.key === tab)) setTab('overview')
+  }, [linkedGrantId, tab, opp, stages.length, isWon])
 
   async function commitMove(toStage: Stage, extras: StageMoveExtras) {
     if (!opp) return
@@ -224,7 +228,8 @@ function OpportunityDetail() {
       ) : null}
 
       <nav className="tabs" aria-label="Deal sections">
-        {TABS.map((t) => (
+        {/* A won deal with a grant also carries the grant's sections, right after Overview. */}
+        {(linkedGrantId ? [TABS[0], ...GRANT_TABS, ...TABS.slice(1)] : TABS).map((t) => (
           <button
             key={t.key}
             className="tab"
@@ -275,7 +280,16 @@ function OpportunityDetail() {
       ) : null}
 
       {tab === 'programs' ? <ProgramsTab opportunityId={opp.id} /> : null}
-      {tab === 'activity' ? <ActivityFeed parentType="opportunity" parentId={opp.id} /> : null}
+      {tab === 'activity' ? (
+        <ActivityFeed parentType="opportunity" parentId={opp.id} also={linkedGrantId ? { type: 'grant', id: linkedGrantId } : null} />
+      ) : null}
+      {linkedGrantId && GRANT_TABS.some((t) => t.key === tab) ? (
+        <GrantPanel
+          grantId={linkedGrantId}
+          section={tab as GrantSection}
+          onDeleted={() => { setLinkedGrantId(null); setTab('overview') }}
+        />
+      ) : null}
       {tab === 'documents' ? (
         <DocumentsTab
           opportunityId={opp.id}
@@ -284,7 +298,6 @@ function OpportunityDetail() {
         />
       ) : null}
       {tab === 'history' ? <HistoryTab opportunityId={opp.id} /> : null}
-      {tab === 'proposals' ? <ProposalsTab opportunityId={opp.id} /> : null}
       {tab === 'collaborators' ? <CollaboratorsTab opportunityId={opp.id} /> : null}
 
       <OpportunityForm
@@ -536,151 +549,6 @@ function HistoryTab({ opportunityId }: { opportunityId: string }) {
           })}
         </tbody>
       </table>
-    </div>
-  )
-}
-
-/* ---------- Proposals ---------- */
-
-type Proposal = {
-  id: string
-  version: number
-  title: string | null
-  proposal_type: string | null
-  value: number | null
-  currency: string | null
-  submitted_on: string | null
-  status: string | null
-  document_url: string | null
-  notes: string | null
-}
-
-function ProposalsTab({ opportunityId }: { opportunityId: string }) {
-  const toast = useToast()
-  const access = useAccess()
-  const [rows, setRows] = useState<Proposal[] | null>(null)
-  const [adding, setAdding] = useState(false)
-  const [title, setTitle] = useState('')
-  const [type, setType] = useState('concept_note')
-  const [value, setValue] = useState('')
-  const [status, setStatus] = useState('draft')
-  const [url, setUrl] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const load = useCallback(async () => {
-    setRows(null)
-    const { data } = await supabase
-      .from('fr_proposals')
-      .select('id, version, title, proposal_type, value, currency, submitted_on, status, document_url, notes')
-      .eq('opportunity_id', opportunityId)
-      .is('deleted_at', null)
-      .order('version', { ascending: false })
-    setRows((data ?? []) as Proposal[])
-  }, [opportunityId])
-
-  useEffect(() => { void load() }, [load])
-
-  async function add() {
-    if (!title.trim()) { toast.error('Title is required.'); return }
-    setBusy(true)
-    // Version numbers restart per opportunity, so they're assigned here
-    // rather than by a shared database sequence.
-    const nextVersion = (rows ?? []).reduce((max, r) => Math.max(max, r.version), 0) + 1
-    const { data, error } = await supabase
-      .from('fr_proposals')
-      .insert({
-        opportunity_id: opportunityId,
-        version: nextVersion,
-        title: title.trim(),
-        proposal_type: type,
-        value: value ? Number(value) : null,
-        currency: 'INR',
-        status,
-        document_url: url.trim() || null,
-        created_by: access.employeeId,
-      })
-      .select()
-      .single()
-    setBusy(false)
-    if (error) { toast.error(error.message); return }
-    setRows((prev) => [data as Proposal, ...(prev ?? [])])
-    setAdding(false)
-    setTitle(''); setValue(''); setUrl(''); setType('concept_note'); setStatus('draft')
-    toast.success(`Version ${nextVersion} added.`)
-  }
-
-  return (
-    <div className="stack">
-      <div className="row" style={{ justifyContent: 'flex-end' }}>
-        {!adding ? (
-          <Button size="sm" iconLeft={<Plus size={14} />} data-edit onClick={() => setAdding(true)}>Add proposal</Button>
-        ) : null}
-      </div>
-
-      {adding ? (
-        <div className="card stack">
-          <div className="row row--wrap" style={{ alignItems: 'flex-end', gap: 'var(--space-4)' }}>
-            <div className="grow" style={{ minWidth: 200 }}>
-              <Input label="Title" required value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
-            </div>
-            <div style={{ minWidth: 160 }}>
-              <Select label="Type" value={type} onChange={(e) => setType(e.currentTarget.value)}>
-                {PROPOSAL_TYPES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </Select>
-            </div>
-            <div style={{ minWidth: 140 }}>
-              <Input label="Value ₹" type="number" value={value} onChange={(e) => setValue(e.currentTarget.value)} />
-            </div>
-            <div style={{ minWidth: 140 }}>
-              <Select label="Status" value={status} onChange={(e) => setStatus(e.currentTarget.value)}>
-                {PROPOSAL_STATUSES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </Select>
-            </div>
-          </div>
-          <Input label="Document link" value={url} onChange={(e) => setUrl(e.currentTarget.value)} />
-          <div className="row" style={{ justifyContent: 'flex-end', gap: 'var(--space-3)' }}>
-            <Button variant="ghost" onClick={() => setAdding(false)} disabled={busy}>Cancel</Button>
-            <Button onClick={() => void add()} disabled={busy}>{busy ? 'Adding…' : 'Add'}</Button>
-          </div>
-        </div>
-      ) : null}
-
-      {rows === null ? <TableSkeleton rows={3} cols={5} /> : rows.length === 0 ? (
-        <div className="card">
-          <EmptyState title="No proposals yet" body="Concept notes, full proposals and budgets are versioned here." />
-        </div>
-      ) : (
-        <div className="tablewrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th style={{ width: '60px' }}>v</th>
-                <th>Title</th>
-                <th style={{ width: '150px' }}>Type</th>
-                <th style={{ width: '130px' }}>Value</th>
-                <th style={{ width: '130px' }}>Status</th>
-                <th style={{ width: '120px' }}>Link</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((p) => (
-                <tr key={p.id}>
-                  <td className="tn-num">{p.version}</td>
-                  <td>{p.title}</td>
-                  <td className="muted">{labelOf(PROPOSAL_TYPES, p.proposal_type)}</td>
-                  <td className="tn-num">{formatMoney(p.value)}</td>
-                  <td><Badge tone="outline">{labelOf(PROPOSAL_STATUSES, p.status)}</Badge></td>
-                  <td>
-                    {p.document_url ? (
-                      <ProposalOpen value={p.document_url} />
-                    ) : <span className="faint">—</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
     </div>
   )
 }

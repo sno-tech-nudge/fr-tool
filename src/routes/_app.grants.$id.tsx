@@ -1,128 +1,67 @@
-import { useCallback, useEffect, useState } from 'react'
-import { DeleteRecord } from '../components/DeleteRecord'
-import { Link, createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
-import { ArrowLeft, Pencil } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import {
-  Badge, Button, DetailList, EmptyState, RagBadge, Skeleton,
-} from '../components/ui'
-import { ContractSummaryCard } from '../components/grants/ContractSummaryCard'
+import { Button, EmptyState, Skeleton } from '../components/ui'
 import { ActivityFeed } from '../components/ActivityFeed'
-import { AgreementCell } from '../components/grants/AgreementCell'
-import { GrantForm, type Grant } from '../components/grants/GrantForm'
-import { AllocationsTab } from '../components/grants/AllocationsTab'
-import { TranchesTab } from '../components/grants/TranchesTab'
-import { ComplianceTab } from '../components/grants/ComplianceTab'
-import { useCanEdit } from '../lib/editRights'
-import {
-  CAPITAL_CATEGORIES, GRANT_STATUSES, grantStatusTone, labelOf,
-} from '../lib/enums'
-import { formatAmount, formatDate, formatMoney } from '../lib/format'
-import { collectionPct, computeHealth } from '../lib/grants'
-import { fiscalYear } from '../lib/fy'
-import { useEmployees } from '../hooks/useEmployees'
-import { useBankAccounts } from '../hooks/useBankAccounts'
+import { GRANT_TABS, GrantPanel, type GrantSection } from '../components/grants/GrantPanel'
 
 export const Route = createFileRoute('/_app/grants/$id')({ component: GrantDetail })
 
-type Tab = 'overview' | 'allocations' | 'money' | 'compliance' | 'activity'
+type Tab = GrantSection | 'activity'
+const TABS: Array<{ key: Tab; label: string }> = [...GRANT_TABS, { key: 'activity', label: 'Activity' }]
 
-const TABS: Array<{ key: Tab; label: string }> = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'allocations', label: 'Allocations' },
-  { key: 'money', label: 'Tranches & money' },
-  { key: 'compliance', label: 'Reports' },
-  { key: 'activity', label: 'Activity' },
-]
+/** Old tab names in links (mentions, notifications) still open the right section. */
+const LEGACY_TAB: Record<string, Tab> = { overview: 'grant', compliance: 'reports' }
 
-/** Everything the header needs that is summed rather than stored. */
-type Money = {
-  received: number
-  health: 'green' | 'amber' | 'red'
+type GrantHead = {
+  id: string
+  opportunity_id: string | null
+  fr_organisations: { id: string; name: string } | null
 }
 
+/**
+ * A grant that came from a won deal lives on that deal's page, under its
+ * grant tabs, so this page sends you there. Only a grant with no deal behind
+ * it (signed before the tool, or money that simply arrived) is shown here.
+ */
 function GrantDetail() {
   const { id } = Route.useParams()
-  const { employees } = useEmployees()
-  const { accounts } = useBankAccounts()
-
-  const [grant, setGrant] = useState<Grant | null>(null)
-  // Owners (and the deal's owners and collaborators), the manager and super admins edit; everyone else views.
-  const canEdit = useCanEdit('grant', id)
-  const [org, setOrg] = useState<{ id: string; name: string } | null>(null)
-  const [money, setMoney] = useState<Money | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<Tab>('overview')
-  // A link can open a tab directly (?tab=activity), e.g. from a mention.
-  const tabParam = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>).tab })
-  useEffect(() => {
-    if (typeof tabParam === 'string' && TABS.some((t) => t.key === tabParam)) setTab(tabParam as Tab)
-  }, [tabParam])
-  const [editOpen, setEditOpen] = useState(false)
   const navigate = useNavigate()
+  const [head, setHead] = useState<GrantHead | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const tabParam = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>).tab })
+  const asked = typeof tabParam === 'string' ? (LEGACY_TAB[tabParam] ?? tabParam) : 'grant'
+  const [tab, setTab] = useState<Tab>(TABS.some((t) => t.key === asked) ? (asked as Tab) : 'grant')
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    const { data, error: err } = await supabase
-      .from('fr_grants')
-      .select('*, fr_organisations(id, name)')
-      .eq('id', id)
-      .is('deleted_at', null)
-      .maybeSingle()
-    setLoading(false)
-    if (err) { setError(err.message); return }
-    if (!data) { setError('not-found'); return }
-    const { fr_organisations: o, ...rest } = data as Grant & {
-      fr_organisations: { id: string; name: string } | null
-    }
-    setGrant(rest as Grant)
-    setOrg(o)
+  useEffect(() => {
+    let active = true
+    void supabase.from('fr_grants').select('id, opportunity_id, fr_organisations(id, name)')
+      .eq('id', id).is('deleted_at', null).maybeSingle()
+      .then(({ data, error: err }) => {
+        if (!active) return
+        if (err) setError(err.message)
+        else if (!data) setError('not-found')
+        else setHead(data as unknown as GrantHead)
+      })
+    return () => { active = false }
   }, [id])
 
-  /**
-   * Received-to-date and health both fall out of the tranche/remittance tree,
-   * so they refresh together whenever a tab writes money. Health is recomputed
-   * here rather than read from the stored column — no nightly job runs yet.
-   */
-  const loadMoney = useCallback(async () => {
-    const [{ data: tranches }, { data: milestones }] = await Promise.all([
-      supabase
-        .from('fr_tranches')
-        .select('id, due_date, status, fr_remittances(amount_inr, confirmed_by_finance)')
-        .is('fr_remittances.deleted_at', null)
-        .eq('grant_id', id),
-      supabase
-        .from('fr_compliance_milestones')
-        .select('due_date, status')
-        .eq('grant_id', id)
-        .is('deleted_at', null),
-    ])
-
-    const rows = (tranches ?? []) as Array<{
-      due_date: string
-      status: string
-      fr_remittances: Array<{ amount_inr: number; confirmed_by_finance: boolean }>
-    }>
-    // Received means confirmed by finance.
-    const received = rows.reduce(
-      (sum, t) => sum + (t.fr_remittances ?? []).filter((r) => r.confirmed_by_finance).reduce((s, r) => s + Number(r.amount_inr ?? 0), 0),
-      0,
+  if (error) {
+    return (
+      <div className="page">
+        <Link to="/grants" className="backlink"><ArrowLeft size={14} /> Grants</Link>
+        <div className="card">
+          <EmptyState
+            title={error === 'not-found' ? 'Grant not found' : 'Could not load this grant'}
+            body={error === 'not-found' ? 'It may have been deleted, or it is confidential and owned by someone else.' : error}
+            action={<Button variant="secondary" onClick={() => window.location.reload()}>Retry</Button>}
+          />
+        </div>
+      </div>
     )
-    setMoney({
-      received,
-      health: computeHealth([
-        ...rows.map((t) => ({ status: t.status, due_date: t.due_date })),
-        ...((milestones ?? []) as Array<{ due_date: string; status: string }>),
-      ]),
-    })
-  }, [id])
-
-  useEffect(() => { void load() }, [load])
-  useEffect(() => { void loadMoney() }, [loadMoney])
-
-  if (loading) {
+  }
+  if (!head) {
     return (
       <div className="page stack">
         <Skeleton height={14} width={120} />
@@ -132,183 +71,35 @@ function GrantDetail() {
     )
   }
 
-  if (error || !grant) {
-    return (
-      <div className="page">
-        <Link to="/grants" className="backlink"><ArrowLeft size={14} /> Grants</Link>
-        <div className="card">
-          <EmptyState
-            title={error === 'not-found' ? 'Grant not found' : 'Could not load this grant'}
-            body={
-              error === 'not-found'
-                ? 'It may have been deleted, or it is confidential and owned by someone else.'
-                : error ?? undefined
-            }
-            action={<Button variant="secondary" onClick={() => void load()}>Retry</Button>}
-          />
-        </div>
-      </div>
-    )
+  // A grant from a deal is shown on the deal's page.
+  if (head.opportunity_id) {
+    return <Navigate to="/opportunities/$id" params={{ id: head.opportunity_id }} search={{ tab }} replace />
   }
 
-  const committed = Number(grant.total_value_inr ?? 0)
-  const received = money?.received ?? 0
-  const pct = collectionPct(received, committed)
-  const ownerName = grant.owner_name || employees.find((e) => e.id === grant.owner_user_id)?.name || '—'
-  const bank = accounts.find((a) => a.id === grant.bank_account_id)
-
   return (
-    <div className="page" data-readonly={canEdit === false ? 'true' : undefined}>
+    <div className="page">
       <Link to="/grants" className="backlink"><ArrowLeft size={14} /> Grants</Link>
-
       <header className="rechead">
-        <div className="rechead__top">
-          <div>
-            <div role="heading" aria-level={1} className="rechead__name">
-              {org ? (
-                <Link to="/organisations/$id" params={{ id: org.id }} className="celllink">
-                  {org.name}
-                </Link>
-              ) : 'Unlinked grant'}
-            </div>
-            <div className="rechead__meta">
-              <Badge tone={grantStatusTone(grant.status)}>
-                {labelOf(GRANT_STATUSES, grant.status)}
-              </Badge>
-              <Badge tone={grant.is_fcra ? 'fcra' : 'domestic'}>
-                {grant.is_fcra ? 'FCRA' : 'Domestic'}
-              </Badge>
-              {money ? <RagBadge value={money.health} /> : null}
-              {grant.agreement_number ? (
-                <span className="muted" style={{ fontSize: 'var(--text-sm)' }}>
-                  {grant.agreement_number}
-                </span>
-              ) : null}
-              <span className="faint" style={{ fontSize: 'var(--text-sm)' }}>{ownerName}</span>
-              {grant.is_confidential ? <Badge tone="outline">Confidential</Badge> : null}
-            </div>
-          </div>
-          <Button variant="secondary" iconLeft={<Pencil size={15} />} data-edit onClick={() => setEditOpen(true)}>
-            Edit
-          </Button>
-        </div>
-
-        <div className="moneybar">
-          <div className="moneybar__figures tn-num">
-            <strong>{formatMoney(received)}</strong>
-            <span className="muted"> received of {formatMoney(committed)}</span>
-            <span className="faint"> · {Math.round(pct)}%</span>
-          </div>
-          <div
-            className="progress"
-            data-tone={money?.health}
-            role="img"
-            aria-label={`${Math.round(pct)} percent of the committed value received`}
-          >
-            <span style={{ width: `${pct}%` }} />
-          </div>
+        <div role="heading" aria-level={1} className="rechead__name">
+          {head.fr_organisations ? (
+            <Link to="/organisations/$id" params={{ id: head.fr_organisations.id }} className="celllink">
+              {head.fr_organisations.name}
+            </Link>
+          ) : 'Unlinked grant'}
         </div>
       </header>
 
       <nav className="tabs" aria-label="Grant sections">
         {TABS.map((t) => (
-          <button
-            key={t.key}
-            className="tab"
-            data-active={tab === t.key}
-            onClick={() => setTab(t.key)}
-          >
+          <button key={t.key} className="tab" data-active={tab === t.key} onClick={() => setTab(t.key)}>
             {t.label}
           </button>
         ))}
       </nav>
 
-      {tab === 'overview' ? (
-        <div className="card">
-          <DetailList
-            items={[
-              { label: 'Capital category', value: labelOf(CAPITAL_CATEGORIES, grant.capital_category) },
-              {
-                label: 'Committed value',
-                value: (
-                  <span className="tn-num">
-                    {formatAmount(grant.total_value, grant.currency)}
-                    {grant.currency !== 'INR'
-                      ? ` · ${formatMoney(grant.total_value_inr)} at ${grant.fx_rate_at_signing}`
-                      : ''}
-                  </span>
-                ),
-              },
-              { label: 'Signed', value: <span className="tn-num">{formatDate(grant.signed_date)}</span> },
-              {
-                label: 'Term',
-                value: (
-                  <span className="tn-num">
-                    {formatDate(grant.start_date)} – {formatDate(grant.end_date)}
-                    {grant.is_multi_year ? ' · multi-year' : ''}
-                  </span>
-                ),
-              },
-              { label: 'Signed in', value: fiscalYear(grant.signed_date) },
-              { label: 'Receiving entity', value: bank ? bank.label : null },
-              { label: 'Owner', value: ownerName },
-              {
-                label: 'Agreement',
-                value: <AgreementCell grant={grant} onSaved={setGrant} />,
-              },
-              { label: 'Notes', value: grant.notes },
-            ]}
-          />
-        </div>
-      ) : null}
-
-      {tab === 'overview' ? (
-        <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
-          <ContractSummaryCard grant={grant} onSaved={setGrant} />
-          {/* The grant's owners, the manager and super admins can delete it. */}
-          <div className="row" style={{ justifyContent: 'flex-start' }} data-edit>
-            <DeleteRecord table="fr_grants" id={grant.id} label="Delete grant" onDeleted={() => void navigate({ to: '/grants' })} />
-          </div>
-        </div>
-      ) : null}
-
-      {tab === 'allocations' ? (
-        <AllocationsTab grantId={grant.id} committedInr={committed} currency={grant.currency} />
-      ) : null}
-
-      {tab === 'money' ? (
-        <TranchesTab
-          grantId={grant.id}
-          grantIsFcra={grant.is_fcra}
-          currency={grant.currency}
-          committedInr={committed}
-          fxRate={grant.fx_rate_at_signing}
-          defaultBankAccountId={grant.bank_account_id}
-          startDate={grant.start_date}
-          endDate={grant.end_date}
-          onChanged={() => void loadMoney()}
-        />
-      ) : null}
-
-      {tab === 'compliance' ? (
-        <ComplianceTab
-          grantId={grant.id}
-          capitalCategory={grant.capital_category}
-          startDate={grant.start_date}
-          endDate={grant.end_date}
-          onChanged={() => void loadMoney()}
-        />
-      ) : null}
-
-      {tab === 'activity' ? <ActivityFeed parentType="grant" parentId={grant.id} /> : null}
-
-
-      <GrantForm
-        open={editOpen}
-        grant={grant}
-        onClose={() => setEditOpen(false)}
-        onSaved={(next) => { setGrant(next); void loadMoney() }}
-      />
+      {tab === 'activity'
+        ? <ActivityFeed parentType="grant" parentId={head.id} />
+        : <GrantPanel grantId={head.id} section={tab} onDeleted={() => void navigate({ to: '/grants' })} />}
     </div>
   )
 }

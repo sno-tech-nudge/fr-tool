@@ -321,7 +321,6 @@ export function ComplianceTab({
 
   const fileOf = (r: Row) => (r.milestone ? files.find((f) => f.milestone_id === r.milestone!.id) ?? null : null)
   const ownerName = (id: string | null) => (id ? employees.find((e) => e.id === id)?.name : null) ?? '—'
-  const typeName = (id: string | null) => (id ? types.find((t) => t.id === id)?.label : null) ?? null
 
   return (
     <div className="stack">
@@ -357,8 +356,6 @@ export function ComplianceTab({
             <thead>
               <tr>
                 <th>Report</th>
-                <th style={{ width: '150px' }}>Type</th>
-                <th style={{ width: '200px' }}>Period</th>
                 <th style={{ width: '140px' }}>Due</th>
                 <th style={{ width: '120px' }}>Status</th>
                 <th style={{ width: '230px' }}>File</th>
@@ -378,12 +375,6 @@ export function ComplianceTab({
                 return (
                   <tr key={r.key}>
                     <td>{m?.title ?? r.period?.period_label ?? '—'}</td>
-                    <td className="muted">{typeName(m?.milestone_type_id ?? null) ?? '—'}</td>
-                    <td className="tn-num muted" style={{ whiteSpace: 'nowrap' }}>
-                      {r.period?.period_start_date && r.period.period_end_date
-                        ? `${formatDate(r.period.period_start_date)} – ${formatDate(r.period.period_end_date)}`
-                        : '—'}
-                    </td>
                     <td className="tn-num" style={{ whiteSpace: 'nowrap' }}>
                       {due ? formatDate(due) : '—'}
                       {late ? (

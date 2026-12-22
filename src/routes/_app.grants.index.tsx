@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+import { PickWonDeal } from '../components/grants/PickWonDeal'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
   Badge, Button, EmptyState, Pagination, RagBadge, SearchInput, Select, Skeleton, TableSkeleton, Toggle,
 } from '../components/ui'
-import { GrantWizard } from '../components/grants/GrantWizard'
+import { GrantWizard, type WonOpportunity } from '../components/grants/GrantWizard'
 import { ReceiptsRegister } from '../components/grants/ReceiptsRegister'
 import {
   CAPITAL_CATEGORIES, GRANT_STATUSES, grantStatusTone, labelOf,
@@ -21,6 +22,7 @@ import { sanitizeSearch } from '../lib/query'
 import { restoreFilters, useRememberFilters } from '../lib/rememberedFilters'
 import { SearchSelect } from '../components/SearchSelect'
 import { useHniOrgIds, withoutHni } from '../lib/hni'
+import { SortTh, parseSort } from '../components/SortHeader'
 
 export const Route = createFileRoute('/_app/grants/')({
   beforeLoad: (opts) => restoreFilters('grants', '/grants', opts),
@@ -28,11 +30,19 @@ export const Route = createFileRoute('/_app/grants/')({
 })
 
 const PAGE_SIZE = 50
+
+/** Sorting by health puts one colour first: green, then amber, then red, then off. */
+const HEALTH_SORTS: Record<string, 'green' | 'amber' | 'red'> = {
+  'health:green': 'green', 'health:amber': 'amber', 'health:red': 'red',
+}
+const NEXT_HEALTH_SORT: Record<string, string> = {
+  'health:green': 'health:amber', 'health:amber': 'health:red', 'health:red': '',
+}
 /** Owner filter values for names that are not a person in the tool. */
 const NAME_PREFIX = 'n:'
 
 const DEFAULTS = {
-  q: '', owner: '', status: 'active', capital_category: '', fcra: '', fy: '', page: '1', hni: '',
+  q: '', owner: '', status: 'active', capital_category: '', fcra: '', fy: '', page: '1', hni: '', sort: '',
 }
 
 /**
@@ -45,6 +55,7 @@ const DEFAULTS = {
 const SELECT_COLS =
   'id, agreement_number, capital_category, total_value_inr, currency, is_fcra, ' +
   'signed_date, start_date, end_date, status, owner_user_id, owner_name, is_confidential, ' +
+  'opportunity_id, deal:fr_opportunities!fr_grants_opportunity_id_fkey(id, name), ' +
   'fr_organisations(id, name), fr_tranches(id, due_date, status, fr_remittances(amount_inr, confirmed_by_finance)), ' +
   'fr_compliance_milestones(due_date, status)'
 
@@ -63,6 +74,9 @@ type GrantRow = {
   owner_name: string | null
   is_confidential: boolean
   fr_organisations: { id: string; name: string } | null
+  /** The won deal the grant came from; its name is the grant's name in the list. */
+  opportunity_id: string | null
+  deal: { id: string; name: string } | null
   fr_tranches: Array<{
     id: string
     due_date: string
@@ -126,6 +140,8 @@ function GrantsList({ views }: { views: React.ReactNode }) {
   const [total, setTotal] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
+  const [pickedDeal, setPickedDeal] = useState<WonOpportunity | null>(null)
+  const [directOpen, setDirectOpen] = useState(false)
 
   const page = Math.max(1, Number(filters.page) || 1)
 
@@ -149,15 +165,28 @@ function GrantsList({ views }: { views: React.ReactNode }) {
 
     // Searching by donor name filters on the embedded organisation, which
     // requires an inner join — so the embed shape changes with the query.
-    const cols = filters.q
-      ? SELECT_COLS.replace('fr_organisations(', 'fr_organisations!inner(')
-      : SELECT_COLS
+    const cols = SELECT_COLS
 
     let q = supabase.from('fr_grants').select(cols, { count: 'exact' }).is('deleted_at', null)
       // Removed receipts leave the received totals.
       .is('fr_tranches.fr_remittances.deleted_at', null)
 
-    if (filters.q) q = q.ilike('fr_organisations.name', `%${sanitizeSearch(filters.q)}%`)
+    if (filters.q) {
+      // A search matches the deal's name or the company's name.
+      const term = `%${sanitizeSearch(filters.q)}%`
+      const [deals, orgs] = await Promise.all([
+        supabase.from('fr_opportunities').select('id').ilike('name', term).limit(500),
+        supabase.from('fr_organisations').select('id').ilike('name', term).limit(500),
+      ])
+      const dealIds = ((deals.data ?? []) as Array<{ id: string }>).map((d) => d.id)
+      const orgIds = ((orgs.data ?? []) as Array<{ id: string }>).map((o) => o.id)
+      const parts = [
+        dealIds.length ? `opportunity_id.in.(${dealIds.join(',')})` : null,
+        orgIds.length ? `organisation_id.in.(${orgIds.join(',')})` : null,
+      ].filter(Boolean)
+      if (!parts.length) { setRows([]); setTotal(0); return }
+      q = q.or(parts.join(','))
+    }
     // A person matches on their name, so grants named for them count even
     // where they sit on another account; n:<name> is a former owner's name.
     if (ownerText) q = q.eq('owner_name', ownerText)
@@ -175,16 +204,35 @@ function GrantsList({ views }: { views: React.ReactNode }) {
       if (range) q = q.gte('signed_date', range.from).lte('signed_date', range.to)
     }
 
-    const { data, error: err, count } = await q
-      .order('signed_date', { ascending: false })
-      .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
+    // Click-to-sort columns; otherwise newest signed first.
+    const healthFirst = HEALTH_SORTS[filters.sort]
+    const sorted = healthFirst ? null : parseSort(filters.sort)
+    if (sorted?.col === 'deal') q = q.order('deal(name)', { ascending: sorted.ascending, nullsFirst: false })
+    else if (sorted) q = q.order(sorted.col, { ascending: sorted.ascending, nullsFirst: false })
+    q = q.order('signed_date', { ascending: false })
 
+    if (healthFirst) {
+      // Health is worked out, not stored, so sorting by it reads every matching
+      // grant (a few hundred), sorts here and then shows one page.
+      const { data, error: err, count } = await q.range(0, 999)
+      if (err) { setError(err.message); setRows([]); return }
+      const order = [healthFirst, ...(['green', 'amber', 'red'] as const).filter((h) => h !== healthFirst)]
+      const all = ((data ?? []) as unknown as GrantRow[])
+        .map((g, i) => ({ g, i, rank: order.indexOf(healthOf(g)) }))
+        .sort((a, b) => a.rank - b.rank || a.i - b.i)
+        .map((x) => x.g)
+      setRows(all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE))
+      setTotal(count ?? all.length)
+      return
+    }
+
+    const { data, error: err, count } = await q.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
     if (err) { setError(err.message); setRows([]); return }
     setRows((data ?? []) as unknown as GrantRow[])
     setTotal(count ?? 0)
   }, [
     filters.q, ownerText, ownerPersonName, ownerId, filters.status, filters.capital_category,
-    filters.fcra, filters.fy, page, filters.hni, hniIds,
+    filters.fcra, filters.fy, page, filters.hni, hniIds, filters.sort,
   ])
 
   useEffect(() => { if (hniReady) void load() }, [load, hniReady])
@@ -216,7 +264,7 @@ function GrantsList({ views }: { views: React.ReactNode }) {
         <SearchInput
           value={filters.q}
           onChange={(v) => setFilter('q', v)}
-          placeholder="Search by donor"
+          placeholder="Search deal or company"
         />
         <Select label="Status" value={filters.status} onChange={(e) => setFilter('status', e.currentTarget.value)}>
           <option value="all">All</option>
@@ -283,14 +331,20 @@ function GrantsList({ views }: { views: React.ReactNode }) {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Donor</th>
-                  <th style={{ width: '120px' }}>Agreement</th>
-                  <th style={{ width: '110px' }}>Committed</th>
+                  <SortTh label="Deal" col="deal" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
+                  <SortTh label="Agreement" col="agreement_number" width="120px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
+                  <SortTh label="Committed" col="total_value_inr" width="120px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
                   <th style={{ width: '160px' }}>Received</th>
-                  <th style={{ width: '186px' }}>Term</th>
-                  <th style={{ width: '104px' }}>Status</th>
-                  <th style={{ width: '96px' }}>Health</th>
-                  <th style={{ width: '140px' }}>Owner</th>
+                  <SortTh label="Term" col="start_date" width="186px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
+                  <SortTh label="Status" col="status" width="104px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
+                  <th style={{ width: '104px' }} aria-sort={HEALTH_SORTS[filters.sort] ? 'other' : 'none'}>
+                    {/* Green first, then amber first, then red first, then the usual order. */}
+                    <button type="button" className="sortth" onClick={() => setFilter('sort', NEXT_HEALTH_SORT[filters.sort] ?? 'health:green')}>
+                      Health
+                      {HEALTH_SORTS[filters.sort] ? <span className="ragdot" data-rag={HEALTH_SORTS[filters.sort]} style={{ marginLeft: 2 }} aria-label={`${HEALTH_SORTS[filters.sort]} first`} /> : null}
+                    </button>
+                  </th>
+                  <SortTh label="Owner" col="owner_name" width="140px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
                 </tr>
               </thead>
               <tbody>
@@ -310,8 +364,11 @@ function GrantsList({ views }: { views: React.ReactNode }) {
                           className="celllink"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {g.fr_organisations?.name ?? 'Unlinked grant'}
+                          {g.deal?.name ?? g.fr_organisations?.name ?? 'Unlinked grant'}
                         </Link>
+                        {g.deal && g.fr_organisations ? (
+                          <div className="faint" style={{ fontSize: 'var(--text-sm)' }}>{g.fr_organisations.name}</div>
+                        ) : null}
                         {g.is_fcra ? <> <Badge tone="fcra">FCRA</Badge></> : null}
                         {g.is_confidential ? <> <Badge tone="outline">Confidential</Badge></> : null}
                       </td>
@@ -352,11 +409,29 @@ function GrantsList({ views }: { views: React.ReactNode }) {
 
       {/* A grant with no deal behind it — signed before the CRM, or money that
           simply arrived. Same four-step wizard as a won deal. */}
-      <GrantWizard
+      {/* Add grant: pick the won deal first, then the usual grant form for it. */}
+      <PickWonDeal
         open={addOpen}
-        opportunity={null}
         onClose={() => setAddOpen(false)}
-        onCreated={(id) => navigate({ to: '/grants/$id', params: { id } })}
+        onPick={(deal) => { setAddOpen(false); setPickedDeal(deal) }}
+        onDirect={() => { setAddOpen(false); setDirectOpen(true) }}
+      />
+      {/* A grant with no deal behind it; it opens on its own page, like the test grants. */}
+      <GrantWizard
+        open={directOpen}
+        opportunity={null}
+        onClose={() => setDirectOpen(false)}
+        onCreated={(id) => { setDirectOpen(false); void navigate({ to: '/grants/$id', params: { id } }) }}
+      />
+      <GrantWizard
+        open={pickedDeal !== null}
+        opportunity={pickedDeal}
+        onClose={() => setPickedDeal(null)}
+        onCreated={() => {
+          const dealId = pickedDeal?.id
+          setPickedDeal(null)
+          if (dealId) void navigate({ to: '/opportunities/$id', params: { id: dealId }, search: { tab: 'grant' } as never })
+        }}
       />
     </div>
   )

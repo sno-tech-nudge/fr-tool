@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useGrantDealNames } from '../../lib/grantNames'
 import { Link } from '@tanstack/react-router'
 import { supabase } from '../../lib/supabase'
 import { Badge, EmptyState, Skeleton } from '../ui'
@@ -36,6 +37,8 @@ const LOOKBACK_DAYS = 90
 export function CollectionsCard() {
   const access = useAccess()
   const [rows, setRows] = useState<Row[] | null>(null)
+  // Grants are called by their deal name, with the company underneath.
+  const dealNames = useGrantDealNames((rows ?? []).map((r) => r.grant_id))
   const [total, setTotal] = useState<{ sum: number; count: number } | null>(null)
 
   const load = useCallback(async () => {
@@ -107,8 +110,9 @@ export function CollectionsCard() {
                   <tr key={r.id}>
                     <td>
                       <Link to="/grants/$id" params={{ id: r.grant_id }} className="celllink">
-                        {r.org_name ?? 'Grant'}
+                        {dealNames.get(r.grant_id) ?? r.org_name ?? 'Grant'}
                       </Link>
+                      {dealNames.get(r.grant_id) && r.org_name ? <div className="cell-sub">{r.org_name}</div> : null}
                     </td>
                     <td className="tn-num muted" style={{ whiteSpace: 'nowrap' }}>{formatDate(r.effective_due_date)}</td>
                     <td><Badge tone={status.tone}>{status.label}</Badge></td>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useGrantDealNames } from '../../lib/grantNames'
 import { Link } from '@tanstack/react-router'
 import { Lock } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -70,6 +71,8 @@ export function ReceiptsRegister({ views }: { views: React.ReactNode }) {
   const months = useMemo(monthOptions, [])
 
   const [rows, setRows] = useState<Row[] | null>(null)
+  // Grants are called by their deal name, with the company underneath.
+  const dealNames = useGrantDealNames((rows ?? []).map((r) => r.grant_id))
   const [total, setTotal] = useState<{ count: number; sum: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -297,8 +300,9 @@ export function ReceiptsRegister({ views }: { views: React.ReactNode }) {
                     ) : null}
                     <td>
                       <Link to="/grants/$id" params={{ id: r.grant_id }} search={{ tab: 'money' } as never} className="celllink">
-                        {r.org_name ?? 'Grant'}
+                        {dealNames.get(r.grant_id) ?? r.org_name ?? 'Grant'}
                       </Link>
+                      {dealNames.get(r.grant_id) && r.org_name ? <div className="cell-sub">{r.org_name}</div> : null}
                       {r.sequence_no ? <span className="faint"> · instalment {r.sequence_no}</span> : null}
                     </td>
                     <td className="tn-num muted" style={{ whiteSpace: 'nowrap' }}>{formatDate(r.received_date)}</td>

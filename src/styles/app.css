@@ -2325,3 +2325,8 @@ html:not([data-app-shell="pwa"]) .filterbar__right > .toggle { height: auto; lin
 .sortth { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; }
 .sortth:hover { color: var(--text); }
 .sortth:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+/* A second, smaller line under a cell's main text (e.g. the company under a deal name). */
+.cell-sub { margin-top: 2px; font-size: var(--text-xs); color: var(--text-muted); }
+/* A barely noticeable text link, for a rarely needed option (e.g. Direct new grant). */
+.quietlink { all: unset; cursor: pointer; font-size: var(--text-xs); color: var(--text-faint); }
+.quietlink:hover, .quietlink:focus-visible { color: var(--text-muted); text-decoration: underline; }

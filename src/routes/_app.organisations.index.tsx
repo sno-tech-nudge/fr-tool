@@ -13,6 +13,7 @@ import { useUrlFilters } from '../hooks/useUrlFilters'
 import { restoreFilters, useRememberFilters } from '../lib/rememberedFilters'
 import { SearchSelect } from '../components/SearchSelect'
 import { useHniOrgIds } from '../lib/hni'
+import { SortTh, parseSort } from '../components/SortHeader'
 
 export const Route = createFileRoute('/_app/organisations/')({
   beforeLoad: (opts) => restoreFilters('companies', '/organisations', opts),
@@ -20,7 +21,7 @@ export const Route = createFileRoute('/_app/organisations/')({
 })
 
 const PAGE_SIZE = 50
-const DEFAULTS = { q: '', donor_type: '', relationship_status: '', owner: '', page: '1', hni: '' }
+const DEFAULTS = { q: '', donor_type: '', relationship_status: '', owner: '', page: '1', hni: '', sort: '' }
 
 const SELECT_COLS =
   'id, name, normalized_name, website_domain, donor_type, segment, geography_city, ' +
@@ -77,13 +78,14 @@ function OrganisationsPage() {
 
     // Explicit range, never an unbounded read — PostgREST silently caps at 1,000.
     const { data, error: err, count } = await q
+      .order(parseSort(filters.sort)?.col ?? 'name', { ascending: parseSort(filters.sort)?.ascending ?? true, nullsFirst: false })
       .order('name')
       .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
 
     if (err) { setError(err.message); setRows([]); return }
     setRows((data ?? []) as unknown as Organisation[])
     setTotal(count ?? 0)
-  }, [filters.q, filters.donor_type, filters.relationship_status, ownerFilter, page, filters.hni, hniIds])
+  }, [filters.q, filters.donor_type, filters.relationship_status, ownerFilter, page, filters.hni, hniIds, filters.sort])
 
   useEffect(() => { if (hniReady) void load() }, [load, hniReady])
 
@@ -148,12 +150,12 @@ function OrganisationsPage() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th style={{ width: '160px' }}>Donor type</th>
-                  <th style={{ width: '150px' }}>Status</th>
-                  <th style={{ width: '170px' }}>Owner</th>
-                  <th style={{ width: '150px' }}>CSR budget</th>
-                  <th style={{ width: '140px' }}>Location</th>
+                  <SortTh label="Name" col="name" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
+                  <SortTh label="Donor type" col="donor_type" width="160px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
+                  <SortTh label="Status" col="relationship_status" width="150px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
+                  <SortTh label="Owner" col="relationship_owner_name" width="170px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
+                  <SortTh label="CSR budget" col="csr_budget_annual_inr" width="150px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
+                  <SortTh label="Location" col="geography_city" width="140px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
                 </tr>
               </thead>
               <tbody>

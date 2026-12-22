@@ -215,7 +215,7 @@ function moneySheets(
         { header: 'Days late', kind: 'int', width: 12 },
       ],
       rows: d.overdue.map((t) => [
-        t.org_name, d.products.get(t.grant_id) ?? '', t.sequence_no, isoToDate(t.effective_due_date),
+        d.extras.get(t.grant_id)?.name ?? t.org_name, d.products.get(t.grant_id) ?? '', t.sequence_no, isoToDate(t.effective_due_date),
         Number(t.amount_inr_expected ?? 0) - Number(t.received_inr ?? 0), t.days_from_due,
       ]),
     },
@@ -676,7 +676,7 @@ export function MoneyDashboard({
                     <tr key={t.id}>
                       <td>
                         <Link to="/grants/$id" params={{ id: t.grant_id }} className="celllink">
-                          {t.org_name ?? 'Grant'}
+                          {data.extras.get(t.grant_id)?.name ?? t.org_name ?? 'Grant'}
                         </Link>
                         <span className="faint tn-num"> #{t.sequence_no}</span>
                       </td>

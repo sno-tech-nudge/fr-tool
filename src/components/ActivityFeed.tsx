@@ -42,10 +42,12 @@ const ICONS: Record<string, React.ReactNode> = {
  * always-visible row rather than a modal.
  */
 export function ActivityFeed({
-  parentType, parentId,
+  parentType, parentId, also,
 }: {
   parentType: ActivityParentType
   parentId: string
+  /** A second record whose entries show in the same feed (a won deal's grant). New entries go on the first. */
+  also?: { type: ActivityParentType; id: string } | null
 }) {
   const toast = useToast()
   const access = useAccess()
@@ -99,14 +101,15 @@ export function ActivityFeed({
     const { data, error: err } = await supabase
       .from('fr_activities')
       .select('id, activity_type, parent_type, parent_id, subject, body, activity_date, assignee_user_id, task_status, created_by')
-      .eq('parent_type', parentType)
-      .eq('parent_id', parentId)
+      .or(also
+        ? `and(parent_type.eq.${parentType},parent_id.eq.${parentId}),and(parent_type.eq.${also.type},parent_id.eq.${also.id})`
+        : `and(parent_type.eq.${parentType},parent_id.eq.${parentId})`)
       .is('deleted_at', null)
       .order('activity_date', { ascending: false })
       .limit(100)
     if (err) { setError(err.message); setItems([]); return }
     setItems((data ?? []) as Activity[])
-  }, [parentType, parentId])
+  }, [parentType, parentId, also?.type, also?.id])
 
   useEffect(() => { void load() }, [load])
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { DOC_TYPES } from '../../lib/dealDocuments'
 import { Link } from '@tanstack/react-router'
 import { ExternalLink, FileText, FolderOpen, Plus } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -70,7 +71,9 @@ export function DocumentsTab({
     return () => { active = false }
   }, [opportunityId, organisationId, reload])
 
-  const types = useMemo(() => [...new Set((rows ?? []).map((d) => d.doc_type))].sort(), [rows])
+  // Every document type always has its button (with how many there are), plus any other type found.
+  const types = useMemo(() => [...new Set<string>([...DOC_TYPES, ...(rows ?? []).map((d) => d.doc_type)])], [rows])
+  const countOf = (t: string) => (rows ?? []).filter((d) => d.doc_type === t).length
   const shown = (rows ?? []).filter((d) => !type || d.doc_type === type)
   const showDeal = !opportunityId
 
@@ -115,13 +118,13 @@ export function DocumentsTab({
           onAdded={() => setReload((n) => n + 1)}
         />
       ) : null}
-      {links || types.length > 1 ? (
+      {links || (rows ?? []).length > 0 ? (
         <div className="row" style={{ justifyContent: 'space-between', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-          {types.length > 1 ? (
+          {(rows ?? []).length > 0 ? (
             <div className="pillrow" role="group" aria-label="Document type">
               <button type="button" className="pill" data-active={!type || undefined} onClick={() => setType('')}>All</button>
               {types.map((t) => (
-                <button key={t} type="button" className="pill" data-active={type === t || undefined} onClick={() => setType(t)}>{t}</button>
+                <button key={t} type="button" className="pill" data-active={type === t || undefined} onClick={() => setType(t)}>{t} <span className="faint tn-num">{countOf(t)}</span></button>
               ))}
             </div>
           ) : <span />}
@@ -135,6 +138,8 @@ export function DocumentsTab({
         <TableSkeleton rows={4} cols={5} />
       ) : rows.length === 0 ? (
         <div className="card"><EmptyState title="No documents yet" /></div>
+      ) : shown.length === 0 ? (
+        <div className="card"><EmptyState title={`No ${type} documents yet`} /></div>
       ) : (
         <div className="tablewrap">
           <table className="table">

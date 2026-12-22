@@ -12,8 +12,8 @@ import { OrgNewsTab } from '../components/organisations/OrgNewsTab'
 import { CompanyDocuments } from '../components/documents/CompanyDocuments'
 import { AccountOverview } from '../components/organisations/AccountOverview'
 import {
-  CAPITAL_CATEGORIES, DONOR_TYPES, GRANT_STATUSES, RELATIONSHIP_STATUSES, SENIORITIES,
-  grantStatusTone, labelOf, relationshipTone,
+  DONOR_TYPES, GRANT_STATUSES, RELATIONSHIP_STATUSES, SENIORITIES,
+  labelOf, relationshipTone,
 } from '../lib/enums'
 import { formatDate, formatMoney } from '../lib/format'
 import { collectionPct } from '../lib/grants'
@@ -21,13 +21,12 @@ import { useEmployees } from '../hooks/useEmployees'
 
 export const Route = createFileRoute('/_app/organisations/$id')({ component: OrganisationDetail })
 
-type Tab = 'overview' | 'contacts' | 'opportunities' | 'grants' | 'documents' | 'activity' | 'news'
+type Tab = 'overview' | 'contacts' | 'opportunities' | 'documents' | 'activity' | 'news'
 
 const TABS: Array<{ key: Tab; label: string }> = [
   { key: 'overview', label: 'Overview' },
   { key: 'contacts', label: 'Contacts' },
-  { key: 'opportunities', label: 'Deals' },
-  { key: 'grants', label: 'Grants' },
+  { key: 'opportunities', label: 'Deals & grants' },
   { key: 'documents', label: 'Documents' },
   { key: 'activity', label: 'Activity' },
   { key: 'news', label: 'News' },
@@ -55,7 +54,10 @@ function OrganisationDetail() {
   // A link can open a tab directly (?tab=activity), e.g. from a mention.
   const tabParam = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>).tab })
   useEffect(() => {
-    if (typeof tabParam === 'string' && TABS.some((t) => t.key === tabParam)) setTab(tabParam as Tab)
+    // Old links to the Grants tab open Deals & grants.
+    const raw: unknown = tabParam
+    const asked = raw === 'grants' ? 'opportunities' : raw
+    if (typeof asked === 'string' && TABS.some((t) => t.key === asked)) setTab(asked as Tab)
   }, [tabParam])
   const [editOpen, setEditOpen] = useState(false)
   const navigate = useNavigate()
@@ -214,8 +216,7 @@ function OrganisationDetail() {
       {tab === 'overview' ? <AccountOverview key={org.id} org={org} ownerName={ownerName} /> : null}
 
       {tab === 'contacts' ? <OrgContacts organisationId={org.id} orgName={org.name} /> : null}
-      {tab === 'opportunities' ? <OrgOpportunities organisationId={org.id} /> : null}
-      {tab === 'grants' ? <OrgGrants organisationId={org.id} /> : null}
+      {tab === 'opportunities' ? <OrgDealsAndGrants organisationId={org.id} /> : null}
       {tab === 'documents' ? <CompanyDocuments organisationId={org.id} /> : null}
       {tab === 'activity' ? <ActivityFeed parentType="organisation" parentId={org.id} /> : null}
       {tab === 'news' ? <OrgNewsTab organisationId={org.id} /> : null}
@@ -342,177 +343,132 @@ function OrgContacts({ organisationId, orgName }: { organisationId: string; orgN
   )
 }
 
-/* ---------- Opportunities tab ---------- */
+/* ---------- Deals & grants tab ---------- */
 
-type OrgOpportunity = {
+type OrgDeal = {
   id: string
   name: string
-  capital_category: string
   amount_inr: number | null
-  probability_pct: number | null
   expected_close_date: string | null
   owner_user_id: string
   /** The owner shown: a person in the tool or a former owner's name. */
   owner_name: string | null
-  fr_pipeline_stages: { label: string; terminal_type: string | null } | null
+  fr_pipeline_stages: { label: string; terminal_type: string | null; sort_order: number | null } | null
 }
 
-/**
- * Every deal for this donor, open and closed — the org page is a relationship
- * history, so a won or lost deal belongs here as much as a live one. Filtering
- * down to what is still in play is the pipeline board's job.
- */
-function OrgOpportunities({ organisationId }: { organisationId: string }) {
+type OrgGrant = {
+  id: string
+  opportunity_id: string | null
+  agreement_number: string | null
+  total_value_inr: number
+  start_date: string
+  end_date: string
+  status: string
+  owner_user_id: string
+  owner_name: string | null
+  fr_tranches: Array<{ fr_remittances: Array<{ amount_inr: number; confirmed_by_finance: boolean }> }>
+}
+
+/** One line per deal (and per grant with no deal), with where it is in its life. */
+type Line = {
+  key: string
+  name: string
+  to: { kind: 'deal'; id: string } | { kind: 'grant'; id: string }
+  status: { label: string; tone: 'brown' | 'green' | 'amber' | 'red' | 'outline' }
+  amount: number | null
+  received: { got: number; pct: number } | null
+  when: string
+  owner: string
+  rank: number
+}
+
+function OrgDealsAndGrants({ organisationId }: { organisationId: string }) {
   const navigate = useNavigate()
   const { employees } = useEmployees()
-  const [rows, setRows] = useState<OrgOpportunity[] | null>(null)
+  const [lines, setLines] = useState<Line[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    setRows(null)
+    setLines(null)
     setError(null)
-    const { data, error: err } = await supabase
-      .from('fr_opportunities')
-      .select('id, name, capital_category, amount_inr, probability_pct, expected_close_date, '
-        + 'owner_user_id, owner_name, fr_pipeline_stages(label, terminal_type)')
-      .eq('organisation_id', organisationId)
-      .is('deleted_at', null)
-      .order('expected_close_date', { ascending: false })
-    if (err) { setError(err.message); setRows([]); return }
-    setRows((data ?? []) as unknown as OrgOpportunity[])
-  }, [organisationId])
+    const [deals, grants] = await Promise.all([
+      supabase.from('fr_opportunities')
+        .select('id, name, amount_inr, expected_close_date, owner_user_id, owner_name, fr_pipeline_stages(label, terminal_type, sort_order)')
+        .eq('organisation_id', organisationId).is('deleted_at', null)
+        .order('expected_close_date', { ascending: false }),
+      supabase.from('fr_grants')
+        .select('id, opportunity_id, agreement_number, total_value_inr, start_date, end_date, status, owner_user_id, owner_name, '
+          + 'fr_tranches(fr_remittances(amount_inr, confirmed_by_finance))')
+        .is('fr_tranches.fr_remittances.deleted_at', null)
+        .eq('organisation_id', organisationId).is('deleted_at', null),
+    ])
+    const err = deals.error ?? grants.error
+    if (err) { setError(err.message); setLines([]); return }
+
+    const person = (id: string, name: string | null) => name || employees.find((e) => e.id === id)?.name || '—'
+    const grantList = (grants.data ?? []) as unknown as OrgGrant[]
+    const grantOf = new Map(grantList.filter((g) => g.opportunity_id).map((g) => [g.opportunity_id as string, g]))
+    const receivedOf = (g: OrgGrant) => {
+      const got = (g.fr_tranches ?? []).reduce((sum, t) => sum + (t.fr_remittances ?? [])
+        .filter((r) => r.confirmed_by_finance).reduce((s, r) => s + Number(r.amount_inr ?? 0), 0), 0)
+      return { got, pct: collectionPct(got, Number(g.total_value_inr ?? 0)) }
+    }
+    const grantLine = (g: OrgGrant, name: string, to: Line['to']): Line => ({
+      key: `g:${g.id}`,
+      name,
+      to,
+      status: g.status === 'active'
+        ? { label: 'Won · grant active', tone: 'green' }
+        : { label: `Won · grant ${labelOf(GRANT_STATUSES, g.status).toLowerCase()}`, tone: 'outline' },
+      amount: Number(g.total_value_inr ?? 0),
+      received: receivedOf(g),
+      when: `${formatDate(g.start_date)} – ${formatDate(g.end_date)}`,
+      owner: person(g.owner_user_id, g.owner_name),
+      rank: g.status === 'active' ? 1 : 3,
+    })
+
+    const out: Line[] = []
+    for (const d of (deals.data ?? []) as unknown as OrgDeal[]) {
+      const terminal = d.fr_pipeline_stages?.terminal_type
+      const g = grantOf.get(d.id)
+      if (g) { out.push(grantLine(g, d.name, { kind: 'deal', id: d.id })); continue }
+      out.push({
+        key: `d:${d.id}`,
+        name: d.name,
+        to: { kind: 'deal', id: d.id },
+        status: terminal === 'won' ? { label: 'Won · no grant yet', tone: 'amber' }
+          : terminal === 'lost' ? { label: 'Lost', tone: 'red' }
+          : { label: d.fr_pipeline_stages?.label ?? 'Open', tone: 'brown' },
+        amount: d.amount_inr,
+        received: null,
+        when: d.expected_close_date ? `Close ${formatDate(d.expected_close_date)}` : '—',
+        owner: person(d.owner_user_id, d.owner_name),
+        rank: terminal === 'won' ? 2 : terminal === 'lost' ? 4 : 0,
+      })
+    }
+    // Grants with no deal behind them (signed before the tool).
+    for (const g of grantList.filter((x) => !x.opportunity_id)) {
+      out.push(grantLine(g, g.agreement_number ?? 'Grant', { kind: 'grant', id: g.id }))
+    }
+    // Open deals first, then live grants, then the rest.
+    setLines(out.map((l, i) => ({ l, i })).sort((a, b) => a.l.rank - b.l.rank || a.i - b.i).map((x) => x.l))
+  }, [organisationId, employees])
 
   useEffect(() => { void load() }, [load])
 
-  const ownerName = (id: string) => employees.find((e) => e.id === id)?.name ?? '—'
+  const open = (l: Line) => (l.to.kind === 'deal'
+    ? navigate({ to: '/opportunities/$id', params: { id: l.to.id } })
+    : navigate({ to: '/grants/$id', params: { id: l.to.id } }))
 
-  if (error) {
-    return <div className="card"><EmptyState title="Could not load deals" body={error} /></div>
-  }
-  if (rows === null) return <TableSkeleton rows={4} cols={6} />
-  if (rows.length === 0) {
+  if (error) return <div className="card"><EmptyState title="Could not load deals and grants" body={error} /></div>
+  if (lines === null) return <TableSkeleton rows={4} cols={6} />
+  if (lines.length === 0) {
     return (
       <div className="card">
         <EmptyState
           title="No deals yet"
           body="Deals with this donor appear here once one is added."
-          action={
-            <Button variant="secondary" onClick={() => navigate({ to: '/opportunities' })}>
-              Go to deals
-            </Button>
-          }
-        />
-      </div>
-    )
-  }
-
-  return (
-    <div className="tablewrap">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th style={{ width: '156px' }}>Stage</th>
-            <th style={{ width: '116px' }}>Category</th>
-            <th style={{ width: '106px' }}>Amount</th>
-            <th style={{ width: '116px' }}>Weighted</th>
-            <th style={{ width: '112px' }}>Close</th>
-            <th style={{ width: '132px' }}>Owner</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((o) => {
-            const terminal = o.fr_pipeline_stages?.terminal_type
-            return (
-              <tr
-                key={o.id}
-                className="is-clickable"
-                onClick={() => navigate({ to: '/opportunities/$id', params: { id: o.id } })}
-              >
-                <td>
-                  <Link
-                    to="/opportunities/$id"
-                    params={{ id: o.id }}
-                    className="celllink"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {o.name}
-                  </Link>
-                </td>
-                <td>
-                  <Badge tone={terminal === 'won' ? 'green' : terminal === 'lost' ? 'red' : 'brown'}>
-                    {o.fr_pipeline_stages?.label ?? '—'}
-                  </Badge>
-                </td>
-                <td className="muted">{labelOf(CAPITAL_CATEGORIES, o.capital_category)}</td>
-                <td className="tn-num">{formatMoney(o.amount_inr)}</td>
-                <td className="tn-num muted">
-                  {formatMoney(((o.amount_inr ?? 0) * (o.probability_pct ?? 0)) / 100)}
-                </td>
-                <td className="tn-num muted" style={{ whiteSpace: 'nowrap' }}>
-                  {formatDate(o.expected_close_date)}
-                </td>
-                <td className="muted">{o.owner_name || ownerName(o.owner_user_id)}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-/* ---------- Grants tab ---------- */
-
-type OrgGrant = {
-  id: string
-  agreement_number: string | null
-  fr_opportunities: { name: string } | null
-  owner_name: string | null
-  total_value_inr: number
-  is_fcra: boolean
-  start_date: string
-  end_date: string
-  status: string
-  owner_user_id: string
-  fr_tranches: Array<{ fr_remittances: Array<{ amount_inr: number; confirmed_by_finance: boolean }> }>
-}
-
-function OrgGrants({ organisationId }: { organisationId: string }) {
-  const navigate = useNavigate()
-  const { employees } = useEmployees()
-  const [rows, setRows] = useState<OrgGrant[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  const load = useCallback(async () => {
-    setRows(null)
-    setError(null)
-    const { data, error: err } = await supabase
-      .from('fr_grants')
-      .select('id, agreement_number, fr_opportunities!fr_grants_opportunity_id_fkey(name), owner_name, total_value_inr, is_fcra, start_date, end_date, status, '
-        + 'owner_user_id, fr_tranches(fr_remittances(amount_inr, confirmed_by_finance))')
-      .is('fr_tranches.fr_remittances.deleted_at', null)
-      .eq('organisation_id', organisationId)
-      .is('deleted_at', null)
-      .order('signed_date', { ascending: false })
-    if (err) { setError(err.message); setRows([]); return }
-    setRows((data ?? []) as unknown as OrgGrant[])
-  }, [organisationId])
-
-  useEffect(() => { void load() }, [load])
-
-  const ownerName = (id: string) => employees.find((e) => e.id === id)?.name ?? '—'
-
-  if (error) {
-    return <div className="card"><EmptyState title="Could not load grants" body={error} /></div>
-  }
-  if (rows === null) return <TableSkeleton rows={3} cols={5} />
-  if (rows.length === 0) {
-    return (
-      <div className="card">
-        <EmptyState
-          title="No grants yet"
-          body="A grant appears here once one of this donor's deals is won."
+          action={<Button variant="secondary" onClick={() => navigate({ to: '/opportunities' })}>Go to deals</Button>}
         />
       </div>
     )
@@ -524,58 +480,37 @@ function OrgGrants({ organisationId }: { organisationId: string }) {
         <thead>
           <tr>
             <th>Deal</th>
-            <th style={{ width: '110px' }}>Committed</th>
-            <th style={{ width: '160px' }}>Received</th>
-            <th style={{ width: '186px' }}>Term</th>
-            <th style={{ width: '104px' }}>Status</th>
+            <th style={{ width: '190px' }}>Status</th>
+            <th style={{ width: '110px' }}>Amount</th>
+            <th style={{ width: '150px' }}>Received</th>
+            <th style={{ width: '186px' }}>Close or term</th>
             <th style={{ width: '132px' }}>Owner</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((g) => {
-            const got = (g.fr_tranches ?? []).reduce(
-              (sum, t) => sum + (t.fr_remittances ?? [])
-                .filter((r) => r.confirmed_by_finance)
-                .reduce((s, r) => s + Number(r.amount_inr ?? 0), 0),
-              0,
-            )
-            const pct = collectionPct(got, Number(g.total_value_inr ?? 0))
-            return (
-              <tr
-                key={g.id}
-                className="is-clickable"
-                onClick={() => navigate({ to: '/grants/$id', params: { id: g.id } })}
-              >
-                <td>
-                  <Link
-                    to="/grants/$id"
-                    params={{ id: g.id }}
-                    className="celllink"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {g.fr_opportunities?.name ?? g.agreement_number ?? 'Grant'}
-                  </Link>
-                  {g.is_fcra ? <> <Badge tone="fcra">FCRA</Badge></> : null}
-                </td>
-                <td className="tn-num">{formatMoney(g.total_value_inr)}</td>
-                <td>
-                  <div className="progress" aria-hidden="true">
-                    <span style={{ width: `${pct}%` }} />
-                  </div>
-                  <span className="tn-num muted" style={{ fontSize: 'var(--text-sm)' }}>
-                    {formatMoney(got)} · {Math.round(pct)}%
-                  </span>
-                </td>
-                <td className="tn-num muted" style={{ whiteSpace: 'nowrap' }}>
-                  {formatDate(g.start_date)} – {formatDate(g.end_date)}
-                </td>
-                <td>
-                  <Badge tone={grantStatusTone(g.status)}>{labelOf(GRANT_STATUSES, g.status)}</Badge>
-                </td>
-                <td className="muted">{g.owner_name || ownerName(g.owner_user_id)}</td>
-              </tr>
-            )
-          })}
+          {lines.map((l) => (
+            <tr key={l.key} className="is-clickable" onClick={() => void open(l)}>
+              <td>
+                <button type="button" className="celllink" onClick={(e) => { e.stopPropagation(); void open(l) }}>
+                  {l.name}
+                </button>
+              </td>
+              <td><Badge tone={l.status.tone}>{l.status.label}</Badge></td>
+              <td className="tn-num">{formatMoney(l.amount)}</td>
+              <td>
+                {l.received ? (
+                  <>
+                    <div className="progress" aria-hidden="true"><span style={{ width: `${l.received.pct}%` }} /></div>
+                    <span className="tn-num muted" style={{ fontSize: 'var(--text-sm)' }}>
+                      {formatMoney(l.received.got)} · {Math.round(l.received.pct)}%
+                    </span>
+                  </>
+                ) : <span className="faint">—</span>}
+              </td>
+              <td className="tn-num muted" style={{ whiteSpace: 'nowrap' }}>{l.when}</td>
+              <td className="muted">{l.owner}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
