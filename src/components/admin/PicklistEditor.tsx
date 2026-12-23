@@ -267,6 +267,11 @@ export function PicklistEditor({
     try {
       // Inside a parent row, the parent is filled in for you.
       const payload = fromDraft(spec, parent ? { ...draft, [parent.key]: parent.value } : draft)
+      // A hidden internal key, made from the label: 'Proposal Sent' -> 'proposal_sent'.
+      if (spec.autoKey && !payload[spec.autoKey.field]) {
+        payload[spec.autoKey.field] = String(payload[spec.autoKey.from] ?? '')
+          .toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+      }
       const { data, error } = await supabase.from(spec.table).insert(payload).select().single()
       if (error) throw new Error(error.message)
       setRows((prev) => [...(prev ?? []), data as Row])

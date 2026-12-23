@@ -46,6 +46,8 @@ export type PicklistSpec = {
   hideInMenu?: boolean
   /** Show only the first row (in orderBy order) per value of this column; the rest behind View history. */
   latestBy?: string
+  /** A hidden internal key, made from another field (e.g. the label) when a row is added. */
+  autoKey?: { field: string; from: string }
 }
 
 const ACTIVE: FieldSpec = { key: 'is_active', label: 'Active', type: 'boolean' }
@@ -67,9 +69,11 @@ export const PICKLIST_SPECS: PicklistSpec[] = [
       'The 10 stages of the pipeline. Probability drives the weighted pipeline, so changing it changes every forecast.',
     orderBy: [{ column: 'sort_order' }],
     deleteProtected: true,
+    // The key is the stage's fixed internal name (movement snapshots, stage rules); hidden, made from the label.
+    autoKey: { field: 'key', from: 'label' },
     fields: [
       SORT,
-      { key: 'key', label: 'Key', type: 'text', required: true, immutable: true },
+      { key: 'key', label: 'Key', type: 'text', immutable: true, hideInTable: true },
       { key: 'label', label: 'Label', type: 'text', required: true },
       { key: 'probability_pct', label: 'Win %', type: 'number', required: true, width: '90px' },
       {

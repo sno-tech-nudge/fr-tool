@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import {
   DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors,
   type DragEndEvent, type DragStartEvent,
@@ -14,7 +14,13 @@ export type BoardCard = Opportunity & {
 
 /* ---------- card ---------- */
 
+/** With Weighted amount on, every figure on the board is amount × win %. */
+const WeightedContext = createContext(false)
+export const dealValue = (c: { amount_inr: number | null; probability_pct: number | null }, weighted: boolean): number | null =>
+  c.amount_inr == null ? null : weighted ? (c.amount_inr * (c.probability_pct ?? 0)) / 100 : c.amount_inr
+
 function Card({ card, dragging = false }: { card: BoardCard; dragging?: boolean }) {
+  const weighted = useContext(WeightedContext)
   return (
     <article className={`kcard${dragging ? ' kcard--dragging' : ''}`}>
       <div className="kcard__head">
@@ -30,7 +36,7 @@ function Card({ card, dragging = false }: { card: BoardCard; dragging?: boolean 
       {/* The company name shows in full; amount and NBD/PM sit beside or under it. */}
       <div className="kcard__foot">
         <span className="kcard__org">{card.fr_organisations?.name ?? '—'}</span>
-        <span className="tn-num kcard__amount">{formatMoney(card.amount_inr)}</span>
+        <span className="tn-num kcard__amount">{formatMoney(dealValue(card, weighted))}</span>
         {card.deal_category ? <span className="kcard__tag" data-cat={card.deal_category}>{card.deal_category}</span> : null}
       </div>
     </article>
@@ -60,7 +66,8 @@ function Column({
   cards: BoardCard[]
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage.id })
-  const total = cards.reduce((sum, c) => sum + (c.amount_inr ?? 0), 0)
+  const weighted = useContext(WeightedContext)
+  const total = cards.reduce((sum, c) => sum + (dealValue(c, weighted) ?? 0), 0)
 
   return (
     <section className="kcol" ref={setNodeRef} data-over={isOver} style={stage.color ? ({ '--stage': stage.color } as React.CSSProperties) : undefined}>
@@ -81,12 +88,14 @@ function Column({
 /* ---------- board ---------- */
 
 export function KanbanBoard({
-  stages, cards, onMove, sortByAmount = false,
+  stages, cards, onMove, sortByAmount = false, weighted = false,
 }: {
   stages: Stage[]
   cards: BoardCard[]
   /** Each stage lists its biggest deals first. */
   sortByAmount?: boolean
+  /** Show (and sort by) amount × win % instead of the full amount. */
+  weighted?: boolean
   /** Called with the card and its target stage; the page owns validation. */
   onMove: (card: BoardCard, toStage: Stage) => void
 }) {
@@ -100,9 +109,9 @@ export function KanbanBoard({
     const map = new Map<string, BoardCard[]>()
     for (const s of stages) map.set(s.id, [])
     for (const c of cards) map.get(c.stage_id)?.push(c)
-    if (sortByAmount) for (const list of map.values()) list.sort((a, b) => (b.amount_inr ?? -1) - (a.amount_inr ?? -1))
+    if (sortByAmount) for (const list of map.values()) list.sort((a, b) => (dealValue(b, weighted) ?? -1) - (dealValue(a, weighted) ?? -1))
     return map
-  }, [stages, cards, sortByAmount])
+  }, [stages, cards, sortByAmount, weighted])
 
   const activeCard = activeId ? cards.find((c) => c.id === activeId) ?? null : null
 
@@ -121,6 +130,7 @@ export function KanbanBoard({
   }
 
   return (
+    <WeightedContext.Provider value={weighted}>
     <DndContext
       sensors={sensors}
       onDragStart={onDragStart}
@@ -136,5 +146,6 @@ export function KanbanBoard({
         {activeCard ? <Card card={activeCard} dragging /> : null}
       </DragOverlay>
     </DndContext>
+    </WeightedContext.Provider>
   )
 }

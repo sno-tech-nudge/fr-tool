@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { QuarterChecks } from '../components/QuarterChecks'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -7,13 +8,13 @@ import {
 } from '../components/ui'
 import { OpportunityForm } from '../components/opportunities/OpportunityForm'
 import { GrantWizard } from '../components/grants/GrantWizard'
-import { KanbanBoard, type BoardCard } from '../components/opportunities/KanbanBoard'
+import { KanbanBoard, dealValue, type BoardCard } from '../components/opportunities/KanbanBoard'
 import { StageMoveDialog } from '../components/opportunities/StageMoveDialog'
 import { moveOpportunityStage, stageMoveRequirement, type StageMoveExtras } from '../components/opportunities/stageMove'
 import { CAPITAL_CATEGORIES, DEAL_CATEGORIES, labelOf } from '../lib/enums'
 import { MultiSelect } from '../components/MultiSelect'
 import { formatDate, formatMoney } from '../lib/format'
-import { QUARTER_OPTIONS, fiscalYearOptions, joinFyList, parseFyList } from '../lib/fy'
+import { fiscalYearOptions, joinFyList, parseFyList } from '../lib/fy'
 import { ExportMenu } from '../components/ExportMenu'
 import { downloadWorkbook, fileSlug, isoToDate, today, type SheetSpec } from '../lib/export/workbook'
 import { useAccess } from '../lib/accessContext'
@@ -35,7 +36,7 @@ export const Route = createFileRoute('/_app/opportunities/')({
 // view: unset means the device's own default (board on a laptop, list on a phone).
 const DEFAULTS = {
   view: '', page: '', q: '', owner: '', capital_category: '', deal_category: '',
-  fy: '', quarter: '', open: '', hni: '', sort: '',
+  fy: '', quarter: '', open: '', hni: '', sort: '', weighted: '',
 }
 
 const SELECT_COLS = '*, fr_organisations(id, name)'
@@ -369,7 +370,7 @@ function OpportunitiesPage() {
         case 'name': return text(o.name)
         case 'company': return text(o.fr_organisations?.name)
         case 'stage': return stageRank(o.stage_id)
-        case 'amount': return o.amount_inr ?? null
+        case 'amount': return dealValue(o, filters.weighted === 'on')
         case 'close': return o.expected_close_date ?? null
         case 'owner': return text(o.owner_name || ownerName(o.owner_user_id))
       }
@@ -382,7 +383,7 @@ function OpportunitiesPage() {
       if (vb === null || vb === '') return -1
       return (typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb))) * sign
     })
-  }, [cards, sort, stages, employees])
+  }, [cards, sort, stages, employees, filters.weighted])
   const sortTh = (key: SortKey, label: string, width?: string) => (
     <th style={width ? { width } : undefined} aria-sort={sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" className="sortth" onClick={() => cycleSort(key)}>
@@ -396,7 +397,7 @@ function OpportunitiesPage() {
 
   return (
     <div className={isBoard ? 'page page--board' : 'page'}>
-      <div className="page__head">
+      <div className="page__head page__head--tight">
         <div>
           <h1 className="page__title">Deals</h1>
           {cards === null || totals === null ? (
@@ -408,6 +409,7 @@ function OpportunitiesPage() {
             </p>
           )}
         </div>
+        <div className="headactions">
         <div className="row" style={{ gap: 'var(--space-3)' }}>
           {isBoard ? (
             <div style={{ width: 200 }}>
@@ -423,6 +425,12 @@ function OpportunitiesPage() {
           </div>
           <ExportMenu size="md" onExcel={exportExcel} />
           <Button iconLeft={<Plus size={15} />} data-write onClick={() => setFormOpen(true)}>Add deal</Button>
+        </div>
+          {/* Two small switches under the buttons, level with the totals line. */}
+          <div className="filterswitches">
+            <Toggle quiet label="Weighted amount" checked={filters.weighted === 'on'} onChange={(on) => setFilter('weighted', on ? 'on' : '')} />
+            <Toggle quiet label="Include HNI" checked={filters.hni === 'show'} onChange={(on) => setFilter('hni', on ? 'show' : '')} />
+          </div>
         </div>
       </div>
 
@@ -456,20 +464,10 @@ function OpportunitiesPage() {
           value={parseFyList(filters.fy)}
           onChange={(list) => setFilter('fy', joinFyList(list))}
         />
-        <MultiSelect
-          label="Quarter"
-          width={120}
-          options={QUARTER_OPTIONS}
-          value={parseFyList(filters.quarter)}
-          onChange={(list) => setFilter('quarter', joinFyList(list))}
-        />
-        {/* The HNI switch sits in Status's label line, on the right, so the row keeps one line. */}
-        <div className="filterbar__withtoggle">
-          <Select label="Status" value={effectiveStatus} onChange={(e) => setFilter('open', e.currentTarget.value)}>
-            <option value="open">Open only</option>
-            <option value="all">Include closed</option>
-          </Select>
-          <Toggle quiet label="Include HNI" checked={filters.hni === 'show'} onChange={(on) => setFilter('hni', on ? 'show' : '')} />
+        <QuarterChecks value={parseFyList(filters.quarter)} onChange={(list) => setFilter('quarter', joinFyList(list))} />
+        {/* Where the Status box was: a switch, a size up from the two in the header. */}
+        <div className="filterbar__switch">
+          <Toggle label="Include closed" checked={effectiveStatus === 'all'} onChange={(on) => setFilter('open', on ? 'all' : 'open')} />
         </div>
       </div>
 
@@ -492,7 +490,7 @@ function OpportunitiesPage() {
           />
         </div>
       ) : isBoard ? (
-        <KanbanBoard stages={stages} cards={cards} sortByAmount={filters.sort === 'amount'} onMove={(c, st) => void requestMove(c, st)} />
+        <KanbanBoard stages={stages} cards={cards} sortByAmount={filters.sort === 'amount'} weighted={filters.weighted === 'on'} onMove={(c, st) => void requestMove(c, st)} />
       ) : (
         <div className="tablewrap">
           <table className="table">
@@ -501,7 +499,7 @@ function OpportunitiesPage() {
                 {sortTh('name', 'Name')}
                 {sortTh('company', 'Company', '180px')}
                 {sortTh('stage', 'Stage', '170px')}
-                {sortTh('amount', 'Amount', '130px')}
+                {sortTh('amount', filters.weighted === 'on' ? 'Weighted' : 'Amount', '130px')}
                 {sortTh('close', 'Close', '120px')}
                 {sortTh('owner', 'Owner', '150px')}
               </tr>
@@ -546,7 +544,7 @@ function OpportunitiesPage() {
                         {stage?.label ?? '—'}
                       </Badge>
                     </td>
-                    <td className="tn-num">{formatMoney(o.amount_inr)}</td>
+                    <td className="tn-num">{formatMoney(dealValue(o, filters.weighted === 'on'))}</td>
                     <td className="tn-num muted">{formatDate(o.expected_close_date)}</td>
                     <td className="muted">{o.owner_name || ownerName(o.owner_user_id)}</td>
                   </tr>
