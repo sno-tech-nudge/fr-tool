@@ -59,6 +59,8 @@ function AppLayout() {
 
   if (loading) return <BootSkeleton phone={phone} />
   if (!session) return <Navigate to="/login" />
+  // Marked to set their own password first (sql/phase5/own_passwords.sql): the sign-in page asks for it.
+  if (session.user.app_metadata?.must_set_password === true) return <Navigate to="/login" />
   if (access.loading) return <BootSkeleton phone={phone} />
 
   if (access.error) {

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Navigate, createFileRoute } from '@tanstack/react-router'
+import { AlertTriangle } from 'lucide-react'
 import { Button, Input, Skeleton } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
@@ -23,7 +24,10 @@ function LoginPage() {
   const isStandalone = useIsStandalone()
   const fieldStyle = isMobile || isStandalone ? { fontSize: 16 } : undefined
 
-  if (session) return <Navigate to="/" />
+  // An account marked by sql/phase5/own_passwords.sql must set its own password
+  // before going any further; everyone else signed in goes straight to the tool.
+  const mustSet = session?.user?.app_metadata?.must_set_password === true
+  if (session && !mustSet) return <Navigate to="/" />
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -54,8 +58,9 @@ function LoginPage() {
     if (newPassword !== again) { setError('The two passwords do not match.'); return }
     setBusy(true)
     setError(null)
+    const who = mustSet ? (session?.user?.email ?? '') : email.trim()
     const { error: fnErr } = await supabase.functions.invoke('fr-set-password', {
-      body: { email: email.trim(), password: newPassword },
+      body: { email: who, password: newPassword },
     })
     if (fnErr) {
       setBusy(false)
@@ -65,7 +70,8 @@ function LoginPage() {
       setError(message)
       return
     }
-    const { error: signInErr } = await signIn(email.trim(), newPassword)
+    // Signing in again picks up the cleared mark, so the tool opens.
+    const { error: signInErr } = await signIn(who, newPassword)
     setBusy(false)
     if (signInErr) { setError(signInErr); return }
   }
@@ -99,6 +105,35 @@ function LoginPage() {
             <Skeleton height={40} />
             <Skeleton height={40} />
           </div>
+        ) : mustSet ? (
+          <form className="login__form-inner" onSubmit={saveNewPassword}>
+            <div className="login__warn" role="alert">
+              <AlertTriangle size={18} aria-hidden="true" />
+              <span>Set your own password to continue</span>
+            </div>
+            <p className="muted" style={{ margin: 0 }}>{session?.user?.email}</p>
+            <Input
+              label="New password"
+              type="password"
+              autoComplete="new-password"
+              style={fieldStyle}
+              required
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.currentTarget.value)}
+            />
+            <Input
+              label="Type it again"
+              type="password"
+              autoComplete="new-password"
+              style={fieldStyle}
+              required
+              value={again}
+              onChange={(e) => setAgain(e.currentTarget.value)}
+              error={error}
+            />
+            <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save and continue'}</Button>
+            <button type="button" className="quietlink" onClick={() => void supabase.auth.signOut()}>Sign out</button>
+          </form>
         ) : mode === 'forgot' ? (
           <form className="login__form-inner" onSubmit={checkEmail}>
             {heading('Reset your password')}

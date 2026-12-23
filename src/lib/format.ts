@@ -23,11 +23,20 @@ export function formatCrore(value: number | null | undefined): string {
  * The default for dashboards and lists: crore above a crore, lakh above a
  * lakh, plain rupees below that.
  */
-export function formatMoney(value: number | null | undefined): string {
+/** Two decimals, but a whole number drops them: 5.00 -> 5, 5.09 stays 5.09. */
+const dec2 = (n: number) => inr2.format(n).replace(/\.00$/, '')
+
+/**
+ * Indian-style money. By default the unit follows the size (Cr, L or plain
+ * rupees); unit 'Cr' or 'L' shows every figure in that unit instead.
+ */
+export function formatMoney(value: number | null | undefined, unit?: 'Cr' | 'L' | ''): string {
   if (value == null) return '—'
+  if (unit === 'Cr') return `₹${dec2(value / CRORE)} Cr`
+  if (unit === 'L') return `₹${dec2(value / LAKH)} L`
   const abs = Math.abs(value)
-  if (abs >= CRORE) return `₹${inr2.format(value / CRORE)} Cr`
-  if (abs >= LAKH) return `₹${inr2.format(value / LAKH)} L`
+  if (abs >= CRORE) return `₹${dec2(value / CRORE)} Cr`
+  if (abs >= LAKH) return `₹${dec2(value / LAKH)} L`
   return `₹${inr.format(value)}`
 }
 

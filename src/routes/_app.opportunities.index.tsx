@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { QuarterChecks } from '../components/QuarterChecks'
+import { BoardSortMenu, type BoardSort } from '../components/opportunities/BoardSortMenu'
+import { BoxChecks, QuarterChecks } from '../components/QuarterChecks'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -36,7 +37,7 @@ export const Route = createFileRoute('/_app/opportunities/')({
 // view: unset means the device's own default (board on a laptop, list on a phone).
 const DEFAULTS = {
   view: '', page: '', q: '', owner: '', capital_category: '', deal_category: '',
-  fy: '', quarter: '', open: '', hni: '', sort: '', weighted: '',
+  fy: '', quarter: '', open: '', hni: '', sort: '', weighted: '', unit: '',
 }
 
 const SELECT_COLS = '*, fr_organisations(id, name)'
@@ -110,6 +111,10 @@ function OpportunitiesPage() {
 
   const phone = useIsMobile() || useIsStandalone()
   const isBoard = filters.view ? filters.view !== 'list' : !phone
+  // Board order inside each stage: amount high to low unless the person picks another.
+  const boardSort: BoardSort = filters.sort === 'low' || filters.sort === 'newest' ? filters.sort : 'high'
+  // Crores unless the person picks Lakhs, or turns both off ('auto': each figure's own size).
+  const moneyUnit: '' | 'L' | 'Cr' = filters.unit === 'L' ? 'L' : filters.unit === 'auto' ? '' : 'Cr'
   const page = Math.max(1, Number(filters.page) || 1)
 
   // The board defaults to open deals only (it's a working view) and the list
@@ -168,7 +173,9 @@ function OpportunitiesPage() {
         ...(ids.length ? [`id.in.(${ids.join(',')})`] : [])].join(','))
     }
     if (filters.capital_category) q = q.eq('capital_category', filters.capital_category)
-    if (filters.deal_category) q = q.eq('deal_category', filters.deal_category)
+    // NBD / PM can be one or both (a comma list); nothing or both ticked means all.
+    const dealCats = parseFyList(filters.deal_category)
+    if (dealCats.length === 1) q = q.eq('deal_category', dealCats[0])
     const fys = parseFyList(filters.fy)
     if (fys.length) q = q.in('fiscal_year', fys)
     const quarters = parseFyList(filters.quarter)
@@ -280,7 +287,7 @@ function OpportunitiesPage() {
         ['Search', filters.q || 'None'],
         ['Owner', ownerText || (ownerId ? ownerOf.get(ownerId) ?? '—' : 'Anyone')],
         ['Capital category', filters.capital_category ? labelOf(CAPITAL_CATEGORIES, filters.capital_category) : 'All'],
-        ['NBD / PM', filters.deal_category || 'All'],
+        ['NBD / PM', parseFyList(filters.deal_category).length === 1 ? parseFyList(filters.deal_category)[0] : 'All'],
         ['HNI', filters.hni === 'show' ? 'Included' : 'Left out'],
         ['Financial year', fyText || 'All years'],
         ['Quarter', quarterText || 'All quarters'],
@@ -404,21 +411,13 @@ function OpportunitiesPage() {
             <Skeleton height={14} width={280} />
           ) : (
             <p className="page__sub tn-num">
-              {totals.count.toLocaleString('en-IN')} {openOnly ? 'open' : 'deals'} · {formatMoney(totals.total)} · {formatMoney(totals.weighted)} weighted
+              {totals.count.toLocaleString('en-IN')} {openOnly ? 'open' : 'deals'} · {formatMoney(totals.total, moneyUnit)} · {formatMoney(totals.weighted, moneyUnit)} weighted
               {cards.length < totals.count ? ` · latest ${cards.length} shown` : ''}
             </p>
           )}
         </div>
         <div className="headactions">
         <div className="row" style={{ gap: 'var(--space-3)' }}>
-          {isBoard ? (
-            <div style={{ width: 200 }}>
-              <Select aria-label="Sort each stage" value={filters.sort} onChange={(e) => setFilter('sort', e.currentTarget.value)}>
-                <option value="">Latest first</option>
-                <option value="amount">Highest amount first</option>
-              </Select>
-            </div>
-          ) : null}
           <div className="viewswitch">
             <button data-active={isBoard} onClick={() => setFilter('view', 'board')}>Board</button>
             <button data-active={!isBoard} onClick={() => setFilter('view', 'list')}>List</button>
@@ -428,6 +427,16 @@ function OpportunitiesPage() {
         </div>
           {/* Two small switches under the buttons, level with the totals line. */}
           <div className="filterswitches">
+            {/* Lakhs or Crores for every figure on the page; click the picked one again for each figure's own size. */}
+            <div className="unitpick" role="group" aria-label="Show money in">
+              {(['L', 'Cr'] as const).map((u) => (
+                <button key={u} type="button" data-on={moneyUnit === u || undefined} aria-pressed={moneyUnit === u}
+                  title={u === 'L' ? 'Show all money in lakhs' : 'Show all money in crores'}
+                  onClick={() => setFilter('unit', moneyUnit === u ? 'auto' : u === 'Cr' ? '' : u)}>
+                  {u === 'L' ? 'Lakhs' : 'Crores'}
+                </button>
+              ))}
+            </div>
             <Toggle quiet label="Weighted amount" checked={filters.weighted === 'on'} onChange={(on) => setFilter('weighted', on ? 'on' : '')} />
             <Toggle quiet label="Include HNI" checked={filters.hni === 'show'} onChange={(on) => setFilter('hni', on ? 'show' : '')} />
           </div>
@@ -453,10 +462,7 @@ function OpportunitiesPage() {
           <option value="">All</option>
           {CAPITAL_CATEGORIES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Select>
-        <Select label="NBD / PM" style={{ width: 92 }} value={filters.deal_category} onChange={(e) => setFilter('deal_category', e.currentTarget.value)}>
-          <option value="">All</option>
-          {DEAL_CATEGORIES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </Select>
+        <BoxChecks buttons compact label="NBD / PM" options={DEAL_CATEGORIES} value={parseFyList(filters.deal_category)} onChange={(list) => setFilter('deal_category', joinFyList(list))} />
         <MultiSelect
           label="FY"
           width={130}
@@ -466,6 +472,7 @@ function OpportunitiesPage() {
         />
         <QuarterChecks value={parseFyList(filters.quarter)} onChange={(list) => setFilter('quarter', joinFyList(list))} />
         {/* Where the Status box was: a switch, a size up from the two in the header. */}
+        {isBoard ? <BoardSortMenu value={boardSort} onChange={(v) => setFilter('sort', v === 'high' ? '' : v)} /> : null}
         <div className="filterbar__switch">
           <Toggle label="Include closed" checked={effectiveStatus === 'all'} onChange={(on) => setFilter('open', on ? 'all' : 'open')} />
         </div>
@@ -490,7 +497,7 @@ function OpportunitiesPage() {
           />
         </div>
       ) : isBoard ? (
-        <KanbanBoard stages={stages} cards={cards} sortByAmount={filters.sort === 'amount'} weighted={filters.weighted === 'on'} onMove={(c, st) => void requestMove(c, st)} />
+        <KanbanBoard stages={stages} cards={cards} sortBy={boardSort} weighted={filters.weighted === 'on'} unit={moneyUnit} onMove={(c, st) => void requestMove(c, st)} />
       ) : (
         <div className="tablewrap">
           <table className="table">
@@ -544,7 +551,7 @@ function OpportunitiesPage() {
                         {stage?.label ?? '—'}
                       </Badge>
                     </td>
-                    <td className="tn-num">{formatMoney(dealValue(o, filters.weighted === 'on'))}</td>
+                    <td className="tn-num">{formatMoney(dealValue(o, filters.weighted === 'on'), moneyUnit)}</td>
                     <td className="tn-num muted">{formatDate(o.expected_close_date)}</td>
                     <td className="muted">{o.owner_name || ownerName(o.owner_user_id)}</td>
                   </tr>

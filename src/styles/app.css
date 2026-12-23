@@ -2333,8 +2333,8 @@ html:not([data-app-shell="pwa"]) .filterbar__right > .toggle { height: auto; lin
 .quietlink:hover, .quietlink:focus-visible { color: var(--text-muted); text-decoration: underline; }
 /* NBD (hunting) in the brand brown, PM (partner management) in the deep blue: two
    colours that do not clash with the red/amber/green used for status. */
-.kcard__tag[data-cat="NBD"] { color: var(--action, #693d30); background: color-mix(in srgb, var(--action, #693d30) 26%, #fff); border-color: color-mix(in srgb, var(--action, #693d30) 40%, #fff); }
-.kcard__tag[data-cat="PM"] { color: var(--fcra-blue); background: color-mix(in srgb, var(--fcra-blue) 26%, #fff); border-color: color-mix(in srgb, var(--fcra-blue) 40%, #fff); }
+.kcard__tag[data-cat="NBD"] { color: #3f5a12; background: #dcebb8; border-color: #b9d27c; }
+.kcard__tag[data-cat="PM"] { color: #174a86; background: #cfe0f5; border-color: #93b7e2; }
 /* Small switches on their own line above a filter row, at the right (Deals). */
 .headactions { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-3); }
 .filterswitches { display: flex; justify-content: flex-end; gap: var(--space-4); }
@@ -2352,7 +2352,7 @@ html:not([data-app-shell="pwa"]) .filterbar--fit > .filterbar__switch { flex: 0 
 .filterbar__switch .toggle input:checked + .toggle__track .toggle__knob { transform: translateX(16px); }
 /* Quarter filter as four tick boxes, each with its Q label above (Deals). Same
    footprint as one filter box: the four share its width and shrink with it. */
-.qchecks__row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.qchecks__row { display: grid; }
 .qchecks__row > .field__label { text-align: center; }
 .qchecks__box {
   height: 36px; box-sizing: border-box; align-items: center;
@@ -2360,3 +2360,50 @@ html:not([data-app-shell="pwa"]) .filterbar--fit > .filterbar__switch { flex: 0 
 }
 .qchecks__cell { display: flex; align-items: center; justify-content: center; height: 100%; cursor: pointer; }
 .qchecks__cell input { accent-color: var(--action); width: 15px; height: 15px; margin: 0; cursor: pointer; }
+/* The same box with named buttons inside (NBD / PM on Deals); the picked ones are highlighted. */
+.qchecks__box--buttons { padding: 3px; gap: 3px; }
+.qchecks__btn {
+  all: unset; box-sizing: border-box; height: 100%; display: flex; align-items: center; justify-content: center;
+  border-radius: calc(var(--radius-sm) - 2px); cursor: pointer; font-size: var(--text-xs); font-weight: var(--weight-medium);
+  letter-spacing: 0.06em; color: var(--text-muted); min-width: 0; overflow: hidden;
+}
+.qchecks__btn:hover { background: color-mix(in srgb, var(--action) 8%, transparent); color: var(--text); }
+.qchecks__btn[data-on] { background: var(--action); color: var(--action-text, #fff); }
+.qchecks__btn:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+/* Sign-in: the "set your own password" warning. */
+.login__warn { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-sm); font-weight: var(--weight-medium); color: color-mix(in srgb, var(--rag-amber) 80%, black); background: color-mix(in srgb, var(--rag-amber) 14%, transparent); border: var(--border-width) solid color-mix(in srgb, var(--rag-amber) 45%, transparent); }
+/* Board cards: name, company, then one bottom line with the amount on the left and NBD/PM on the right. */
+.kcol { flex-basis: 256px; }
+.kcard { padding: 10px 12px; gap: 5px; }
+.kcard__name { font-size: 0.8125rem; }
+.kcard > .kcard__org { font-size: 0.75rem; }
+.kcard__foot { justify-content: space-between; flex-wrap: nowrap; margin-top: 2px; }
+.kcard__foot > .kcard__amount { font-size: 0.75rem; }
+/* Lakhs / Crores picker beside the Weighted amount switch (Deals). */
+.unitpick { display: inline-flex; border: var(--border-width) solid var(--border); border-radius: 999px; overflow: hidden; }
+.unitpick > button { all: unset; cursor: pointer; padding: 1px 8px; font-size: 0.6875rem; color: var(--text-faint, #b88e7f); line-height: 1.5; }
+.unitpick > button + button { border-left: var(--border-width) solid var(--border); }
+.unitpick > button:hover { color: var(--text-muted); }
+.unitpick > button[data-on] { background: var(--action); color: var(--action-text, #fff); }
+.unitpick > button:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+/* NBD / PM takes less room than a normal filter box. */
+html:not([data-app-shell="pwa"]) .filterbar--fit > .qchecks--compact { flex-grow: 0.6; }
+/* Board sort: an icon in the filter row that opens its options. */
+.sortmenu { position: relative; align-self: flex-end; }
+html:not([data-app-shell="pwa"]) .filterbar--fit > .sortmenu { flex: 0 0 auto; }
+.sortmenu__button {
+  all: unset; box-sizing: border-box; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
+  border: var(--border-width) solid var(--border); border-radius: var(--radius-sm); background: var(--surface-card);
+  color: var(--text-muted); cursor: pointer;
+}
+.sortmenu__button:hover, .sortmenu__button[aria-expanded="true"] { color: var(--text); border-color: var(--action); }
+.sortmenu__button:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+.sortmenu__panel {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; min-width: 200px; padding: var(--space-1);
+  background: var(--surface-card); border: var(--border-width) solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-lg);
+}
+.sortmenu__item {
+  all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-2) var(--space-3); border-radius: var(--radius-xs); font-size: var(--text-sm); color: var(--text); cursor: pointer; white-space: nowrap;
+}
+.sortmenu__item:hover, .sortmenu__item:focus-visible { background: color-mix(in srgb, var(--action) 8%, transparent); }

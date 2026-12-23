@@ -107,6 +107,11 @@ function OpportunityDetail() {
   }, [opp, isWon])
 
   useEffect(() => { void checkGrant() }, [checkGrant])
+  // A deal with a grant has no Overview tab: it opens on the Grant tab instead.
+  useEffect(() => {
+    if (linkedGrantId && tab === 'overview') setTab('grant')
+  }, [linkedGrantId, tab])
+
   // A grant tab asked for (from a link) on a deal with no grant falls back to Overview.
   useEffect(() => {
     const noGrant = linkedGrantId === null || (opp !== null && stages.length > 0 && !isWon)
@@ -228,8 +233,8 @@ function OpportunityDetail() {
       ) : null}
 
       <nav className="tabs" aria-label="Deal sections">
-        {/* A won deal with a grant also carries the grant's sections, right after Overview. */}
-        {(linkedGrantId ? [TABS[0], ...GRANT_TABS, ...TABS.slice(1)] : TABS).map((t) => (
+        {/* A won deal with a grant shows the grant's sections in place of Overview (the Grant tab carries the same details). */}
+        {(linkedGrantId ? [...GRANT_TABS, ...TABS.slice(1)] : TABS).map((t) => (
           <button
             key={t.key}
             className="tab"

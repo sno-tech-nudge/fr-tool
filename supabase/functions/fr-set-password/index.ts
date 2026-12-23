@@ -6,7 +6,9 @@
 // their sign-in password is set to the new one. Someone on the team with no
 // sign-in yet gets one created.
 //
-// No email confirmation, by the owner's choice (Dec 2026): anyone who types a
+// It also clears the "must set your own password" mark (app_metadata
+// must_set_password, set by sql/phase5/own_passwords.sql), so the sign-in page
+// stops asking. No email confirmation, by the owner's choice (Dec 2026): anyone who types a
 // team member's email can set that person's password. Replace with Supabase's
 // emailed reset link when the tool moves into Nucleus.
 //
@@ -55,7 +57,10 @@ Deno.serve(async (req) => {
   if (idErr) return json(500, { error: idErr.message })
 
   if (userId) {
-    const { error } = await admin.auth.admin.updateUserById(userId as string, { password })
+    const { error } = await admin.auth.admin.updateUserById(userId as string, {
+      password,
+      app_metadata: { must_set_password: false },
+    })
     if (error) return json(500, { error: error.message })
     return json(200, { ok: true })
   }
