@@ -1678,7 +1678,10 @@ html:not([data-app-shell="pwa"]) .table th.col-rowmenu { background: var(--surfa
 /* A note typed under a list row: the box slides open and shut. */
 .noterow > td { padding: 0 !important; border-bottom: var(--border-width) solid var(--rule); background: var(--surface-paper); }
 .noterow:hover { background: none !important; }
-.noterow__slide { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 220ms cubic-bezier(0.2, 0, 0, 1); }
+.noterow__slide {
+  display: grid; grid-template-rows: 0fr; transition: grid-template-rows 220ms cubic-bezier(0.2, 0, 0, 1);
+  position: sticky; left: 0; max-width: 100%; box-sizing: border-box;
+}
 .noterow__slide[data-open='true'] { grid-template-rows: 1fr; }
 .noterow__clip { overflow: hidden; min-height: 0; }
 .noterow__box {

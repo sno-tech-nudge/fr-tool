@@ -17,6 +17,19 @@ export function NoteRow({ colSpan, label, onSave, onClose }: {
   const [busy, setBusy] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
   const closing = useRef(false)
+  // The box is as wide as the part of the table you can see, and pinned to its
+  // left edge, so Save and Cancel stay on screen when a wide table scrolls sideways.
+  const cell = useRef<HTMLTableCellElement>(null)
+  const [width, setWidth] = useState<number | null>(null)
+  useEffect(() => {
+    const wrap = cell.current?.closest('.tablewrap') as HTMLElement | null
+    if (!wrap) return
+    const fit = () => setWidth(wrap.clientWidth)
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(wrap)
+    return () => ro.disconnect()
+  }, [])
 
   // Open on the frame after mounting, so the slide has a start to move from.
   useEffect(() => {
@@ -43,8 +56,8 @@ export function NoteRow({ colSpan, label, onSave, onClose }: {
 
   return (
     <tr className="noterow" onClick={(e) => e.stopPropagation()}>
-      <td colSpan={colSpan}>
-        <div className="noterow__slide" data-open={open}>
+      <td colSpan={colSpan} ref={cell}>
+        <div className="noterow__slide" data-open={open} style={width ? { width } : undefined}>
           <div className="noterow__clip">
             <div className="noterow__box">
               <span className="noterow__label">{label}</span>
