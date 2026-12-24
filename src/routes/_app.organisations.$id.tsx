@@ -6,6 +6,8 @@ import {
   Badge, Button, EmptyState, Skeleton, TableSkeleton,
 } from '../components/ui'
 import { OrganisationForm, type Organisation } from '../components/organisations/OrganisationForm'
+import { RelationshipBadge } from '../components/organisations/RelationshipBadge'
+import { StageBadge } from '../components/StageBadge'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { ContactForm, type Contact } from '../components/contacts/ContactForm'
 import { ActivityFeed } from '../components/ActivityFeed'
@@ -13,8 +15,8 @@ import { OrgNewsTab } from '../components/organisations/OrgNewsTab'
 import { CompanyDocuments } from '../components/documents/CompanyDocuments'
 import { AccountOverview } from '../components/organisations/AccountOverview'
 import {
-  DONOR_TYPES, GRANT_STATUSES, RELATIONSHIP_STATUSES, SENIORITIES,
-  labelOf, relationshipTone,
+  DONOR_TYPES, GRANT_STATUSES, SENIORITIES,
+  labelOf,
 } from '../lib/enums'
 import { formatDate, formatMoney } from '../lib/format'
 import { collectionPct } from '../lib/grants'
@@ -153,9 +155,7 @@ function OrganisationDetail() {
           <div>
             <div role="heading" aria-level={1} className="rechead__name">{org.name}</div>
             <div className="rechead__meta">
-              <Badge tone={relationshipTone(org.relationship_status)}>
-                {labelOf(RELATIONSHIP_STATUSES, org.relationship_status)}
-              </Badge>
+              <RelationshipBadge status={org.relationship_status} />
               <span className="muted" style={{ fontSize: 'var(--text-sm)' }}>
                 {labelOf(DONOR_TYPES, org.donor_type)}
               </span>
@@ -381,7 +381,8 @@ type Line = {
   key: string
   name: string
   to: { kind: 'deal'; id: string } | { kind: 'grant'; id: string }
-  status: { label: string; tone: 'brown' | 'green' | 'amber' | 'red' | 'outline' }
+  /** An open deal's status is its stage, drawn in the stage's own colour. */
+  status: { label: string; tone: 'brown' | 'green' | 'amber' | 'red' | 'outline'; stage?: boolean }
   amount: number | null
   received: { got: number; pct: number } | null
   when: string
@@ -445,7 +446,7 @@ function OrgDealsAndGrants({ organisationId }: { organisationId: string }) {
         to: { kind: 'deal', id: d.id },
         status: terminal === 'won' ? { label: 'Won · no grant yet', tone: 'amber' }
           : terminal === 'lost' ? { label: 'Lost', tone: 'red' }
-          : { label: d.fr_pipeline_stages?.label ?? 'Open', tone: 'brown' },
+          : { label: d.fr_pipeline_stages?.label ?? 'Open', tone: 'brown', stage: !!d.fr_pipeline_stages?.label },
         amount: d.amount_inr,
         received: null,
         when: d.expected_close_date ? `Close ${formatDate(d.expected_close_date)}` : '—',
@@ -502,7 +503,7 @@ function OrgDealsAndGrants({ organisationId }: { organisationId: string }) {
                   {l.name}
                 </button>
               </td>
-              <td><Badge tone={l.status.tone}>{l.status.label}</Badge></td>
+              <td>{l.status.stage ? <StageBadge label={l.status.label} /> : <Badge tone={l.status.tone}>{l.status.label}</Badge>}</td>
               <td className="tn-num">{formatMoney(l.amount)}</td>
               <td>
                 {l.received ? (

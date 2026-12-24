@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { supabase } from '../../lib/supabase'
-import { Badge, Button, EmptyState, TableSkeleton } from '../ui'
+import { Button, EmptyState, TableSkeleton } from '../ui'
 import { ChartCard, Donut, GroupedVBar, HBar, Kpi, type Datum } from '../charts'
 import type { DashboardFilters } from '../../routes/_app.dashboards'
 import { CAPITAL_CATEGORIES, labelOf } from '../../lib/enums'
@@ -9,6 +9,7 @@ import { formatDate, formatMoney, formatPct } from '../../lib/format'
 import { parseFyList, shortFyLabel } from '../../lib/fy'
 import { isoToDate, type ExportRef, type SheetSpec } from '../../lib/export/workbook'
 import { hniOrgIds, withoutHni } from '../../lib/hni'
+import { StageBadge } from '../StageBadge'
 
 type Agg = { label: string | null; value: number | null; count: number }
 
@@ -517,7 +518,7 @@ export function LeadershipDashboard({
                       </Link>
                     </td>
                     <td className="muted">{d.org_name ?? '—'}</td>
-                    <td><Badge tone="brown">{d.stage_label ?? '—'}</Badge></td>
+                    <td><StageBadge label={d.stage_label} /></td>
                     <td className="tn-num">{formatMoney(d.amount_inr)}</td>
                     <td className="tn-num muted">{formatMoney(d.weighted_inr)}</td>
                     <td className="tn-num muted" style={{ whiteSpace: 'nowrap' }}>

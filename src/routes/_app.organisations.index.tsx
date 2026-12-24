@@ -6,12 +6,13 @@ import {
   Badge, Button, ConfirmDialog, EmptyState, Pagination, SearchInput, Select, TableSkeleton, Toggle, useToast,
 } from '../components/ui'
 import { OrganisationForm, type Organisation } from '../components/organisations/OrganisationForm'
+import { RelationshipBadge } from '../components/organisations/RelationshipBadge'
 import { ContactForm } from '../components/contacts/ContactForm'
 import { RowMenu } from '../components/RowMenu'
 import { NoteRow, noteParts } from '../components/NoteRow'
 import { OpportunityForm } from '../components/opportunities/OpportunityForm'
 import { useAccess } from '../lib/accessContext'
-import { DONOR_TYPES, RELATIONSHIP_STATUSES, labelOf, relationshipTone } from '../lib/enums'
+import { DONOR_TYPES, RELATIONSHIP_STATUSES, labelOf } from '../lib/enums'
 import { formatMoney } from '../lib/format'
 import { useEmployees } from '../hooks/useEmployees'
 import { useUrlFilters } from '../hooks/useUrlFilters'
@@ -247,9 +248,7 @@ function OrganisationsPage() {
                     </td>
                     <td>{labelOf(DONOR_TYPES, o.donor_type)}</td>
                     <td>
-                      <Badge tone={relationshipTone(o.relationship_status)}>
-                        {labelOf(RELATIONSHIP_STATUSES, o.relationship_status)}
-                      </Badge>
+                      <RelationshipBadge status={o.relationship_status} />
                     </td>
                     <td className="muted">{ownerName(o)}</td>
                     <td className="tn-num">

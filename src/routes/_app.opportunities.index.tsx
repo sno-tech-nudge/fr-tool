@@ -10,6 +10,7 @@ import {
 import { RowMenu, type RowMenuItem } from '../components/RowMenu'
 import { NoteRow, noteParts } from '../components/NoteRow'
 import { useFrTeam } from '../hooks/useFrTeam'
+import { StageBadge } from '../components/StageBadge'
 import { OpportunityForm } from '../components/opportunities/OpportunityForm'
 import { GrantWizard } from '../components/grants/GrantWizard'
 import { KanbanBoard, dealValue, type BoardCard } from '../components/opportunities/KanbanBoard'
@@ -637,12 +638,7 @@ function OpportunitiesPage() {
                       ) : '—'}
                     </td>
                     <td>
-                      <Badge
-                        tone={stage?.terminal_type === 'won' ? 'green'
-                          : stage?.terminal_type === 'lost' ? 'red' : 'brown'}
-                      >
-                        {stage?.label ?? '—'}
-                      </Badge>
+                      <StageBadge stageId={stage?.id} label={stage?.label} />
                     </td>
                     <td className="tn-num">{formatMoney(dealValue(o, filters.weighted === 'on'), moneyUnit)}</td>
                     <td className="tn-num muted">{formatDate(o.expected_close_date)}</td>
