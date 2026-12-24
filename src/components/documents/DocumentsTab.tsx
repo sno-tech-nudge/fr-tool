@@ -5,6 +5,7 @@ import { ExternalLink, FileText, FolderOpen, Plus } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { Button, EmptyState, TableSkeleton, useToast } from '../ui'
 import { AddDocumentDialog } from './AddDocumentDialog'
+import { DeleteDocument } from './DeleteDocument'
 import { documentUrl, readableSize } from '../../lib/documents'
 import { formatDate } from '../../lib/format'
 
@@ -23,13 +24,14 @@ type Doc = {
   found_in: string | null
   added_on: string | null
   added_by_name: string | null
+  milestone_id: string | null
   created_at: string
   fr_opportunities: { name: string } | null
   fr_tranches: { sequence_no: number | null } | null
   fr_compliance_report_periods: { period_label: string | null } | null
 }
 
-const SELECT = `id, opportunity_id, doc_type, name, file_path, size_bytes, found_in, added_on, added_by_name, created_at,
+const SELECT = `id, opportunity_id, doc_type, name, file_path, size_bytes, found_in, added_on, added_by_name, milestone_id, created_at,
   fr_opportunities(name), fr_tranches(sequence_no), fr_compliance_report_periods(period_label)`
 
 function placeOf(d: Doc): string {
@@ -151,6 +153,7 @@ export function DocumentsTab({
                 <th style={{ width: '120px' }}>On</th>
                 <th style={{ width: '120px' }}>Added</th>
                 <th style={{ width: '150px' }}>By</th>
+                <th className="col-actions col-pin" aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -174,6 +177,9 @@ export function DocumentsTab({
                   <td title={d.found_in ?? undefined}>{placeOf(d)}</td>
                   <td className="tn-num" style={{ whiteSpace: 'nowrap' }}>{d.added_on ? formatDate(d.added_on) : '—'}</td>
                   <td className="muted">{d.added_by_name ?? '—'}</td>
+                  <td className="col-actions col-pin">
+                    <DeleteDocument doc={d} onDeleted={(id) => setRows((list) => (list ?? []).filter((x) => x.id !== id))} />
+                  </td>
                 </tr>
               ))}
             </tbody>

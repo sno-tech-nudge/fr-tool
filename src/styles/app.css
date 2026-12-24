@@ -722,6 +722,13 @@ html:not([data-app-shell="pwa"]) .configpage--side .configlayout__content { over
 }
 .toast--error { border-left-color: var(--rag-red); }
 .toast--success { border-left-color: var(--rag-green); }
+.toast { display: flex; align-items: center; gap: var(--space-4); }
+.toast__undo {
+  margin-left: auto; padding: 2px var(--space-2); border: 0; border-radius: var(--radius-sm);
+  background: none; color: var(--text-on-dark); font: inherit; font-weight: var(--weight-medium);
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.toast__undo:hover { background: rgba(255, 255, 255, 0.12); }
 
 /* ---------- login ---------- */
 .login {
@@ -1644,6 +1651,48 @@ html:not([data-app-shell="pwa"]) .table th.col-rowmenu { background: var(--surfa
 }
 .rowmenu__btn:hover, .rowmenu__btn[aria-expanded='true'] { background: var(--surface-paper); color: var(--text); }
 .rowmenu__panel { position: fixed; z-index: 160; }
+/* A menu item that opens a list in place of the menu (owner, stage, collaborator). */
+.rowmenu__panel--picker { width: 260px; }
+.rowmenu__pickhead {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  font-size: var(--text-xs); color: var(--text-muted);
+}
+.rowmenu__back {
+  display: inline-flex; border: 0; background: none; padding: 2px; border-radius: var(--radius-sm);
+  color: var(--text-muted); cursor: pointer;
+}
+.rowmenu__back:hover { background: var(--surface-paper); color: var(--text); }
+.rowmenu__search {
+  margin: 0 var(--space-1) var(--space-1); padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-card); color: var(--text); font: inherit; font-size: var(--text-sm);
+}
+.rowmenu__search:focus { outline: none; border-color: var(--action); }
+.rowmenu__list { max-height: 248px; overflow-y: auto; display: flex; flex-direction: column; }
+.rowmenu__list .exportmenu__item { justify-content: space-between; }
+.rowmenu__list .exportmenu__item[aria-current='true'] { color: var(--action); }
+.rowmenu__empty { padding: var(--space-2) var(--space-3); font-size: var(--text-sm); color: var(--text-muted); }
+.rowmenu__hint { font-size: var(--text-xs); color: var(--text-muted); }
+
+/* A note typed under a list row: the box slides open and shut. */
+.noterow > td { padding: 0 !important; border-bottom: var(--border-width) solid var(--rule); background: var(--surface-paper); }
+.noterow:hover { background: none !important; }
+.noterow__slide { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 220ms cubic-bezier(0.2, 0, 0, 1); }
+.noterow__slide[data-open='true'] { grid-template-rows: 1fr; }
+.noterow__clip { overflow: hidden; min-height: 0; }
+.noterow__box {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-3) var(--space-4); opacity: 0; transform: translateY(-6px);
+  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+.noterow__slide[data-open='true'] .noterow__box { opacity: 1; transform: none; }
+.noterow__label { font-size: var(--text-xs); color: var(--text-muted); }
+.noterow__box .textarea { min-height: 64px; resize: vertical; }
+.noterow__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+@media (prefers-reduced-motion: reduce) {
+  .noterow__slide, .noterow__box { transition: none; }
+}
 a.exportmenu__item { text-decoration: none; }
 .exportmenu__item:disabled { color: var(--text-faint); cursor: not-allowed; background: none; }
 .rowmenu__danger { color: var(--rag-red); }
@@ -2011,6 +2060,10 @@ a.exportmenu__item { text-decoration: none; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .table--docs .docrow .doclink__size { font-size: var(--text-2xs); }
+/* The delete bin stays at the right edge when long names make a documents table scroll sideways. */
+.table .col-pin { position: sticky; right: 0; background: var(--surface-card); }
+.table tbody tr:hover .col-pin { background: color-mix(in srgb, var(--brown-700) 3%, var(--surface-card)); }
+.table th.col-pin { background: var(--surface-paper); }
 
 /* ---------- health rules (Configuration) ---------- */
 .rulestable td { vertical-align: middle; }

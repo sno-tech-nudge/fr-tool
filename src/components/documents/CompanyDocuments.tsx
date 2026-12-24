@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { EmptyState, TableSkeleton, useToast } from '../ui'
 import { documentUrl, readableSize } from '../../lib/documents'
 import { formatDate } from '../../lib/format'
+import { DeleteDocument } from './DeleteDocument'
 
 /**
  * A company's documents, grouped under its deals. Every deal is listed; the
@@ -23,11 +24,12 @@ type Doc = {
   found_in: string | null
   added_on: string | null
   added_by_name: string | null
+  milestone_id: string | null
   fr_tranches: { sequence_no: number | null } | null
   fr_compliance_report_periods: { period_label: string | null } | null
 }
 
-const SELECT = `id, opportunity_id, doc_type, name, file_path, size_bytes, found_in, added_on, added_by_name,
+const SELECT = `id, opportunity_id, doc_type, name, file_path, size_bytes, found_in, added_on, added_by_name, milestone_id,
   fr_tranches(sequence_no), fr_compliance_report_periods(period_label)`
 
 function placeOf(d: Doc): string {
@@ -125,6 +127,7 @@ export function CompanyDocuments({ organisationId }: { organisationId: string })
               <th style={{ width: '120px' }}>On</th>
               <th style={{ width: '120px' }}>Added</th>
               <th style={{ width: '150px' }}>By</th>
+              <th className="col-actions col-pin" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
@@ -134,7 +137,7 @@ export function CompanyDocuments({ organisationId }: { organisationId: string })
               return (
                 <Fragment key={deal.id}>
                   <tr>
-                    <td colSpan={5}>
+                    <td colSpan={6}>
                       <div className="row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
                         <button
                           type="button"
@@ -170,6 +173,9 @@ export function CompanyDocuments({ organisationId }: { organisationId: string })
                       <td title={d.found_in ?? undefined}>{placeOf(d)}</td>
                       <td className="tn-num" style={{ whiteSpace: 'nowrap' }}>{d.added_on ? formatDate(d.added_on) : '—'}</td>
                       <td className="muted">{d.added_by_name ?? '—'}</td>
+                      <td className="col-actions col-pin">
+                        <DeleteDocument doc={d} onDeleted={(id) => setDocs((list) => list.filter((x) => x.id !== id))} />
+                      </td>
                     </tr>
                   )) : null}
                 </Fragment>

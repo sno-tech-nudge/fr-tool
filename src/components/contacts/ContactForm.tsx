@@ -96,12 +96,14 @@ function toDraft(
  * an organisation (Org 360 → Contacts), where the org is fixed.
  */
 export function ContactForm({
-  open, contact, lockedOrganisationId = null, prefill = null, cardImagePath = null,
+  open, contact, lockedOrganisationId = null, organisationName = null, prefill = null, cardImagePath = null,
   onClose, onSaved, onDeleted, focusNotes = false,
 }: {
   open: boolean
   contact: Contact | null
   lockedOrganisationId?: string | null
+  /** Shown in the title when the company is set and its box hidden, e.g. from a list. */
+  organisationName?: string | null
   /** Fields read off a scanned card, shown for checking rather than saved. */
   prefill?: ContactPrefill | null
   /** Storage path of the card that produced `prefill`, kept with the contact. */
@@ -228,7 +230,7 @@ export function ContactForm({
     <>
       <Drawer
         open={open}
-        title={contact ? 'Edit contact' : 'Add contact'}
+        title={contact ? 'Edit contact' : organisationName ? `Add contact to ${organisationName}` : 'Add contact'}
         onClose={onClose}
         width={520}
         footer={

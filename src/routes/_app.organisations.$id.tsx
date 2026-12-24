@@ -6,6 +6,7 @@ import {
   Badge, Button, EmptyState, Skeleton, TableSkeleton,
 } from '../components/ui'
 import { OrganisationForm, type Organisation } from '../components/organisations/OrganisationForm'
+import { DeleteRecord } from '../components/DeleteRecord'
 import { ContactForm, type Contact } from '../components/contacts/ContactForm'
 import { ActivityFeed } from '../components/ActivityFeed'
 import { OrgNewsTab } from '../components/organisations/OrgNewsTab'
@@ -214,6 +215,12 @@ function OrganisationDetail() {
       </nav>
 
       {tab === 'overview' ? <AccountOverview key={org.id} org={org} ownerName={ownerName} /> : null}
+      {tab === 'overview' ? (
+        /* Anyone but an observer can delete a company once it has no deals or grants. */
+        <div className="row" style={{ justifyContent: 'flex-start', marginTop: 'var(--space-4)' }} data-write>
+          <DeleteRecord table="fr_organisations" id={org.id} label="Delete company" onDeleted={() => void navigate({ to: '/organisations' })} />
+        </div>
+      ) : null}
 
       {tab === 'contacts' ? <OrgContacts organisationId={org.id} orgName={org.name} /> : null}
       {tab === 'opportunities' ? <OrgDealsAndGrants organisationId={org.id} /> : null}

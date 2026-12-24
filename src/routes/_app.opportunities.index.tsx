@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { BoardSortMenu, type BoardSort } from '../components/opportunities/BoardSortMenu'
 import { BoxChecks, QuarterChecks } from '../components/QuarterChecks'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowRightLeft, NotebookPen, Plus, Trash2, UserPlus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
-  Badge, Button, EmptyState, Pagination, SearchInput, Select, Skeleton, TableSkeleton, Toggle, useToast,
+  Badge, Button, ConfirmDialog, EmptyState, Pagination, SearchInput, Select, Skeleton, TableSkeleton, Toggle, useToast,
 } from '../components/ui'
+import { RowMenu, type RowMenuItem } from '../components/RowMenu'
+import { NoteRow, noteParts } from '../components/NoteRow'
+import { useFrTeam } from '../hooks/useFrTeam'
 import { OpportunityForm } from '../components/opportunities/OpportunityForm'
 import { GrantWizard } from '../components/grants/GrantWizard'
 import { KanbanBoard, dealValue, type BoardCard } from '../components/opportunities/KanbanBoard'
@@ -106,6 +109,13 @@ function OpportunitiesPage() {
   const [formOpen, setFormOpen] = useState(false)
 
   const [pendingMove, setPendingMove] = useState<{ card: BoardCard; toStage: Stage } | null>(null)
+  // List view ⋮ menu: what this person may change on each deal (asked as the menu opens),
+  // the row whose note box is open, and the deal waiting on the delete confirmation.
+  const [canEditDeal, setCanEditDeal] = useState<Record<string, boolean>>({})
+  const [noteFor, setNoteFor] = useState<string | null>(null)
+  const [deletingDeal, setDeletingDeal] = useState<BoardCard | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const { team } = useFrTeam()
   const [moving, setMoving] = useState(false)
   const [wonDeal, setWonDeal] = useState<WonSubject | null>(null)
 
@@ -364,6 +374,88 @@ function OpportunitiesPage() {
 
   const ownerName = (id: string) => employees.find((e) => e.id === id)?.name ?? '—'
 
+  /* ---- list view ⋮ menu ---- */
+
+  function checkDealRights(id: string) {
+    if (id in canEditDeal) return
+    void supabase.rpc('fr_can_edit_deal', { p_opp: id }).then(({ data, error: err }) => {
+      // If the check itself fails, show everything; the database still refuses what isn't allowed.
+      setCanEditDeal((m) => ({ ...m, [id]: err ? true : data === true }))
+    })
+  }
+
+  async function addDealNote(o: BoardCard, text: string): Promise<boolean> {
+    const { subject, body } = noteParts(text)
+    const { data, error: err } = await supabase.from('fr_activities').insert({
+      activity_type: 'note', parent_type: 'opportunity', parent_id: o.id,
+      subject, body, activity_date: new Date().toISOString(), created_by: access.employeeId,
+    }).select('id').single()
+    if (err) { toast.error(err.message); return false }
+    const id = (data as { id: string }).id
+    toast.success(`Note added to ${o.name}.`, {
+      undo: () => void supabase.from('fr_activities').update({ deleted_at: new Date().toISOString() }).eq('id', id)
+        .then(({ error: e }) => (e ? toast.error(e.message) : toast.success('Note removed.'))),
+    })
+    return true
+  }
+
+  async function addCollaborator(o: BoardCard, userId: string, name: string) {
+    const { data, error: err } = await supabase.from('fr_opportunity_collaborators')
+      .insert({ opportunity_id: o.id, user_id: userId, added_by: access.employeeId })
+      .select('id').single()
+    if (err) {
+      toast.error(err.message.includes('duplicate key') ? `${name} is already a collaborator.`
+        : err.message.includes('row-level security') ? 'Only this deal\'s owners can add collaborators.'
+          : err.message)
+      return
+    }
+    const rowId = (data as { id: string }).id
+    toast.success(`${name} added as a collaborator.`, {
+      undo: () => void supabase.from('fr_opportunity_collaborators').delete().eq('id', rowId)
+        .then(({ error: e }) => (e ? toast.error(e.message) : toast.success('Collaborator removed.'))),
+    })
+  }
+
+  async function confirmDeleteDeal() {
+    if (!deletingDeal) return
+    setDeleteBusy(true)
+    // fr_soft_delete checks the deal's owners and refuses a deal that has a grant.
+    const { error: err } = await supabase.rpc('fr_soft_delete', { p_table: 'fr_opportunities', p_id: deletingDeal.id })
+    setDeleteBusy(false)
+    const gone = deletingDeal
+    setDeletingDeal(null)
+    if (err) { toast.error(err.message); return }
+    setCards((prev) => (prev ?? []).filter((c) => c.id !== gone.id))
+    toast.success('Deal deleted.')
+  }
+
+  function dealMenu(o: BoardCard): RowMenuItem[] {
+    const note: RowMenuItem = { label: 'Add note', icon: <NotebookPen size={15} />, onSelect: () => setNoteFor(o.id) }
+    // Only the deal's owners (and the manager) change it; everyone else can still add a note.
+    if (canEditDeal[o.id] === false) return [note]
+    return [
+      {
+        label: 'Move stage', icon: <ArrowRightLeft size={15} />,
+        picker: {
+          placeholder: 'Search stages',
+          current: o.stage_id,
+          options: stages.map((s) => ({ value: s.id, label: s.label })),
+          onPick: (p) => { const st = stages.find((s) => s.id === p.value); if (st) void requestMove(o, st) },
+        },
+      },
+      note,
+      {
+        label: 'Add collaborator', icon: <UserPlus size={15} />,
+        picker: {
+          placeholder: 'Search people',
+          options: team.filter((t) => t.id !== o.owner_user_id).map((t) => ({ value: t.id, label: t.name })),
+          onPick: (p) => void addCollaborator(o, p.value, p.label),
+        },
+      },
+      { label: 'Delete', icon: <Trash2 size={15} />, danger: true, onSelect: () => setDeletingDeal(o) },
+    ]
+  }
+
   /* ---- list sorting: click a column for ascending, again for descending, again for none ---- */
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' } | null>(null)
   const cycleSort = (key: SortKey) => setSort((cur) =>
@@ -509,14 +601,15 @@ function OpportunitiesPage() {
                 {sortTh('amount', filters.weighted === 'on' ? 'Weighted' : 'Amount', '130px')}
                 {sortTh('close', 'Close', '120px')}
                 {sortTh('owner', 'Owner', '150px')}
+                <th className="col-rowmenu" aria-label="Actions" data-write />
               </tr>
             </thead>
             <tbody>
               {(phone ? (sortedCards ?? cards).slice((page - 1) * PHONE_PAGE_SIZE, page * PHONE_PAGE_SIZE) : (sortedCards ?? cards)).map((o) => {
                 const stage = stageOf(o.stage_id)
                 return (
+                  <Fragment key={o.id}>
                   <tr
-                    key={o.id}
                     className="is-clickable"
                     onClick={() => navigate({ to: '/opportunities/$id', params: { id: o.id } })}
                   >
@@ -554,7 +647,14 @@ function OpportunitiesPage() {
                     <td className="tn-num">{formatMoney(dealValue(o, filters.weighted === 'on'), moneyUnit)}</td>
                     <td className="tn-num muted">{formatDate(o.expected_close_date)}</td>
                     <td className="muted">{o.owner_name || ownerName(o.owner_user_id)}</td>
+                    <td className="col-rowmenu" data-write onClick={(e) => e.stopPropagation()}>
+                      <RowMenu name={o.name} items={dealMenu(o)} onOpen={() => checkDealRights(o.id)} />
+                    </td>
                   </tr>
+                  {noteFor === o.id ? (
+                    <NoteRow colSpan={7} label={`Note on ${o.name}`} onSave={(text) => addDealNote(o, text)} onClose={() => setNoteFor(null)} />
+                  ) : null}
+                  </Fragment>
                 )
               })}
             </tbody>
@@ -583,6 +683,17 @@ function OpportunitiesPage() {
         opportunity={wonDeal}
         onClose={() => setWonDeal(null)}
         onCreated={(grantId) => navigate({ to: '/grants/$id', params: { id: grantId } })}
+      />
+
+      <ConfirmDialog
+        open={deletingDeal !== null}
+        title={`Delete ${deletingDeal?.name ?? 'this deal'}?`}
+        body="It will be removed from the tool. A deal that has a grant can't be deleted."
+        confirmLabel="Delete"
+        destructive
+        busy={deleteBusy}
+        onConfirm={() => void confirmDeleteDeal()}
+        onCancel={() => setDeletingDeal(null)}
       />
 
       <StageMoveDialog

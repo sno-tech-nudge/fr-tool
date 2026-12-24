@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link, createFileRoute, useRouterState } from '@tanstack/react-router'
-import { ImageUp, Plus } from 'lucide-react'
+import { ImageUp, Mail, NotebookPen, Plus, Tag, Trash2, UserRound } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
   Badge, Button, ConfirmDialog, EmptyState, Pagination, SearchInput, Select, TableSkeleton, useToast,
@@ -16,7 +16,10 @@ import { SearchSelect } from '../components/SearchSelect'
 import { CustomiseMenu } from '../components/reports/CustomiseMenu'
 import { useDashboardPrefs } from '../hooks/useDashboardPrefs'
 import { useAccess } from '../lib/accessContext'
-import { ContactRowMenu, type RowAction } from '../components/contacts/ContactRowMenu'
+import { RowMenu, type RowMenuItem } from '../components/RowMenu'
+import { NoteRow } from '../components/NoteRow'
+import { useEmployees } from '../hooks/useEmployees'
+import { formatDate } from '../lib/format'
 import { ContactQuickEdit } from '../components/contacts/ContactQuickEdit'
 
 export const Route = createFileRoute('/_app/contacts')({
@@ -96,6 +99,8 @@ function ContactsPage() {
   const cols = useDashboardPrefs('contacts_columns', HIDDEN_BY_DEFAULT)
   const show = cols.shown
   const [quick, setQuick] = useState<{ contact: ContactRow; mode: 'owner' | 'tags' } | null>(null)
+  const [noteFor, setNoteFor] = useState<string | null>(null)
+  const { employees } = useEmployees()
   const [deleting, setDeleting] = useState<ContactRow | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [focusNotes, setFocusNotes] = useState(false)
@@ -128,11 +133,60 @@ function ContactsPage() {
     setTotal(count ?? 0)
   }, [filters.q, filters.seniority, filters.owner, page])
 
-  function onRowAction(c: ContactRow, action: RowAction) {
-    if (action === 'delete') setDeleting(c)
-    else if (action === 'notes') { setEditing(c); setPrefill(null); setCardPath(null); setFocusNotes(true); setFormOpen(true) }
-    else setQuick({ contact: c, mode: action })
+  /** Saves one or two fields from the row menu and puts the saved row in place. */
+  async function patchContact(id: string, patch: Partial<Contact>): Promise<boolean> {
+    const { data, error: err } = await supabase.from('fr_contacts')
+      .update({ ...patch, updated_by: access.employeeId }).eq('id', id).select().single()
+    if (err) { toast.error(err.message); return false }
+    replaceRow(data as Contact)
+    return true
   }
+
+  async function setOwner(c: ContactRow, name: string) {
+    const before = c.relationship_owner_name ?? null
+    if (!(await patchContact(c.id, { relationship_owner_name: name }))) return
+    toast.success(`Owner changed to ${name}.`, {
+      undo: () => void patchContact(c.id, { relationship_owner_name: before }).then((ok) => { if (ok) toast.success('Owner put back.') }),
+    })
+  }
+
+  /** A note goes on the end of the contact's Notes, dated, as before. */
+  async function addNote(c: ContactRow, text: string): Promise<boolean> {
+    const before = c.notes ?? null
+    const line = `${formatDate(new Date().toISOString())}: ${text}`
+    if (!(await patchContact(c.id, { notes: before?.trim() ? `${before.trimEnd()}\n${line}` : line }))) return false
+    toast.success(`Note added to ${c.full_name}.`, {
+      undo: () => void patchContact(c.id, { notes: before }).then((ok) => { if (ok) toast.success('Note removed.') }),
+    })
+    return true
+  }
+
+  // Team members first, then other owners' names, no repeats.
+  const ownerPick = [
+    ...employees.map((e) => e.name),
+    ...ownerNames.filter((n) => !employees.some((e) => e.name.toLowerCase() === n.toLowerCase())),
+  ].map((n) => ({ value: n, label: n }))
+
+  function contactMenu(c: ContactRow): RowMenuItem[] {
+    const items: RowMenuItem[] = [
+      {
+        label: 'Change owner', icon: <UserRound size={15} />,
+        picker: {
+          placeholder: 'Search people',
+          current: c.relationship_owner_name ?? null,
+          options: ownerPick,
+          onPick: (p) => void setOwner(c, p.value),
+        },
+      },
+      { label: 'Add tags', icon: <Tag size={15} />, onSelect: () => setQuick({ contact: c, mode: 'tags' }) },
+      { label: 'Add note', icon: <NotebookPen size={15} />, onSelect: () => setNoteFor(c.id) },
+    ]
+    if (c.email) items.push({ label: 'Send email', icon: <Mail size={15} />, onSelect: () => { window.location.href = `mailto:${c.email}` } })
+    items.push({ label: 'Delete', icon: <Trash2 size={15} />, danger: true, onSelect: () => setDeleting(c) })
+    return items
+  }
+  const colCount = 2 + (['company', 'designation', 'seniority', 'email', 'phone', 'linkedin', 'location', 'owner', 'tags'] as const)
+    .filter((k) => show(k)).length
 
   /** A saved contact replaces its row; the company link stays. */
   function replaceRow(saved: Contact) {
@@ -290,8 +344,8 @@ function ContactsPage() {
               </thead>
               <tbody>
                 {rows.map((c) => (
+                  <Fragment key={c.id}>
                   <tr
-                    key={c.id}
                     className="is-clickable"
                     onClick={() => { setEditing(c); setFocusNotes(false); setFormOpen(true) }}
                   >
@@ -334,9 +388,13 @@ function ContactsPage() {
                         : <span className="faint">—</span>}
                     </td> : null}
                     <td className="col-rowmenu" onClick={(e) => e.stopPropagation()}>
-                      <ContactRowMenu name={c.full_name} email={c.email} onAction={(a) => onRowAction(c, a)} />
+                      <RowMenu name={c.full_name} items={contactMenu(c)} />
                     </td>
                   </tr>
+                  {noteFor === c.id ? (
+                    <NoteRow colSpan={colCount} label={`Note on ${c.full_name}`} onSave={(text) => addNote(c, text)} onClose={() => setNoteFor(null)} />
+                  ) : null}
+                  </Fragment>
                 ))}
               </tbody>
             </table>

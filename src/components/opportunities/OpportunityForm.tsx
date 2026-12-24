@@ -95,10 +95,12 @@ function toDraft(
  * rate on file so the pipeline can be summed in one currency.
  */
 export function OpportunityForm({
-  open, opportunity, onClose, onSaved, onDeleted,
+  open, opportunity, onClose, onSaved, onDeleted, defaultOrganisationId = null,
 }: {
   open: boolean
   opportunity: Opportunity | null
+  /** A new deal starts at this company (e.g. Add deal from a company's row menu). */
+  defaultOrganisationId?: string | null
   onClose: () => void
   onSaved: (opp: Opportunity, isNew: boolean) => void
   /** Shown with a delete button when editing; called once it is deleted. */
@@ -147,14 +149,15 @@ export function OpportunityForm({
 
   useEffect(() => {
     if (!open) return
-    setDraft(toDraft(opportunity, {
+    const fresh = toDraft(opportunity, {
       owner: access.employeeName,
       stageId: stages[0]?.id ?? '',
       nameOf: (id) => employeesRef.current.find((e) => e.id === id)?.name ?? '',
-    }))
+    })
+    setDraft(!opportunity && defaultOrganisationId ? { ...fresh, organisation_id: defaultOrganisationId } : fresh)
     setNewCompany(null)
     setNewContact(null)
-  }, [open, opportunity, access.employeeName, stages])
+  }, [open, opportunity, access.employeeName, stages, defaultOrganisationId])
 
   useEffect(() => {
     let active = true

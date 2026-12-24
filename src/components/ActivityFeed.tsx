@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CalendarDays, Check, Mail, MessageSquare, Mic, Pencil, Phone, StickyNote } from 'lucide-react'
+import { CalendarDays, Check, Mail, MessageSquare, Mic, Pencil, Phone, StickyNote, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
-  Badge, Button, EmptyState, Input, Select, Skeleton, Textarea, useToast,
+  Badge, Button, ConfirmDialog, EmptyState, Input, Select, Skeleton, Textarea, useToast,
 } from './ui'
 import { ACTIVITY_TYPES, type ActivityParentType } from '../lib/enums'
 import { formatDateTime } from '../lib/format'
@@ -179,6 +179,26 @@ export function ActivityFeed({
     toast.success('Saved.')
   }
 
+  // ---- deleting: only notes, and only by whoever wrote them. Meetings, calls,
+  // emails and tasks are the record of what happened, so they stay.
+  const [deleting, setDeleting] = useState<Activity | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+
+  async function deleteNote() {
+    if (!deleting) return
+    setDeleteBusy(true)
+    const { data, error: err } = await supabase
+      .from('fr_activities').update({ deleted_at: new Date().toISOString() })
+      .eq('id', deleting.id).eq('activity_type', 'note').select('id')
+    setDeleteBusy(false)
+    if (err) { toast.error(err.message); return }
+    if (!data?.length) { toast.error('This note could not be deleted.'); return }
+    const gone = deleting.id
+    setItems((prev) => (prev ?? []).filter((x) => x.id !== gone))
+    setDeleting(null)
+    toast.success('Note deleted.')
+  }
+
   async function toggleTask(a: Activity) {
     const next = a.task_status === 'done' ? 'open' : 'done'
     const { data, error: err } = await supabase
@@ -192,6 +212,16 @@ export function ActivityFeed({
 
   return (
     <div className="stack">
+      <ConfirmDialog
+        open={deleting !== null}
+        title="Delete this note?"
+        body="It will be removed from the tool."
+        confirmLabel="Delete"
+        destructive
+        busy={deleteBusy}
+        onConfirm={() => void deleteNote()}
+        onCancel={() => setDeleting(null)}
+      />
       <div className="card stack" data-write>
         <div className="pillrow" role="radiogroup" aria-label="Activity type">
           {ACTIVITY_TYPES.map((t) => (
@@ -315,6 +345,17 @@ export function ActivityFeed({
                         style={{ marginLeft: 'auto' }}
                       >
                         Edit
+                      </Button>
+                    ) : null}
+                    {a.activity_type === 'note' && a.created_by === access.employeeId && editingId !== a.id ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        data-write onClick={() => setDeleting(a)}
+                        aria-label="Delete this note"
+                        title="Delete"
+                      >
+                        <Trash2 size={13} />
                       </Button>
                     ) : null}
                   </div>

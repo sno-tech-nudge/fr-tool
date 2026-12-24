@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CalendarPlus, FileText, Pencil, RefreshCw, Upload, Wand2 } from 'lucide-react'
+import { CalendarPlus, FileText, Pencil, RefreshCw, Trash2, Upload, Wand2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import {
   Badge, Button, ConfirmDialog, Drawer, EmptyState, Input, Select, Skeleton, useToast,
@@ -26,6 +26,28 @@ import { checkFile, uploadDealDocument } from '../../lib/dealDocuments'
  * also shows on the Documents tab), names the report after the file and
  * marks it submitted that day.
  */
+
+/**
+ * Soft-deletes a report, and its period when nothing else sits in it. Goes
+ * through fr_soft_delete (sql/phase5/soft_delete.sql), which checks edit
+ * rights. Returns the error to show, or null.
+ */
+async function removeReport(row: Row): Promise<string | null> {
+  if (row.milestone) {
+    const { error } = await supabase.rpc('fr_soft_delete', { p_table: 'fr_compliance_milestones', p_id: row.milestone.id })
+    if (error) return error.message
+  }
+  if (row.period) {
+    const { count } = await supabase.from('fr_compliance_milestones')
+      .select('id', { count: 'exact', head: true })
+      .eq('report_period_id', row.period.id).is('deleted_at', null)
+    if (!count) {
+      const { error } = await supabase.rpc('fr_soft_delete', { p_table: 'fr_compliance_report_periods', p_id: row.period.id })
+      if (error) return error.message
+    }
+  }
+  return null
+}
 
 type Period = {
   id: string
@@ -197,6 +219,20 @@ export function ComplianceTab({
 
   const [uploadFor, setUploadFor] = useState<Row | null>(null)
   const [editing, setEditing] = useState<Row | null>(null)
+  const [removing, setRemoving] = useState<Row | null>(null)
+  const [removeBusy, setRemoveBusy] = useState(false)
+
+  async function removeRow() {
+    if (!removing) return
+    setRemoveBusy(true)
+    const err = await removeReport(removing)
+    setRemoveBusy(false)
+    setRemoving(null)
+    if (err) { toast.error(err); return }
+    toast.success('Removed from the timeline.')
+    void load()
+    onChanged()
+  }
 
   const load = useCallback(async () => {
     setError(null)
@@ -418,6 +454,7 @@ export function ComplianceTab({
                     </td>
                     <td className="col-actions">
                       <Button size="sm" variant="ghost" iconLeft={<Pencil size={14} />} data-edit onClick={() => setEditing(r)} aria-label="Edit report" title="Edit" />
+                      <Button size="sm" variant="ghost" iconLeft={<Trash2 size={14} />} data-edit onClick={() => setRemoving(r)} aria-label="Delete report" title="Delete" />
                     </td>
                   </tr>
                 )
@@ -435,6 +472,17 @@ export function ComplianceTab({
         existing={uploadFor ? fileOf(uploadFor) : null}
         onClose={() => setUploadFor(null)}
         onDone={() => { setUploadFor(null); void load(); onChanged() }}
+      />
+
+      <ConfirmDialog
+        open={removing !== null}
+        title="Delete this report?"
+        body="It will be removed from the timeline. A file attached to it stays on the Documents tab."
+        confirmLabel="Delete"
+        destructive
+        busy={removeBusy}
+        onConfirm={() => void removeRow()}
+        onCancel={() => setRemoving(null)}
       />
 
       <ReportDrawer
@@ -755,26 +803,13 @@ function ReportDrawer({
     }
   }
 
-  /** Soft-deletes the report, and its period when nothing else sits in it. */
   async function remove() {
     if (!row) return
     setConfirmRemove(false)
     setBusy(true)
-    if (row.milestone) {
-      // Marked deleted through fr_soft_delete (sql/phase5/soft_delete.sql), which checks edit rights.
-      const { error } = await supabase.rpc('fr_soft_delete', { p_table: 'fr_compliance_milestones', p_id: row.milestone.id })
-      if (error) { setBusy(false); toast.error(error.message); return }
-    }
-    if (row.period) {
-      const { count } = await supabase.from('fr_compliance_milestones')
-        .select('id', { count: 'exact', head: true })
-        .eq('report_period_id', row.period.id).is('deleted_at', null)
-      if (!count) {
-        const { error } = await supabase.rpc('fr_soft_delete', { p_table: 'fr_compliance_report_periods', p_id: row.period.id })
-        if (error) { setBusy(false); toast.error(error.message); return }
-      }
-    }
+    const err = await removeReport(row)
     setBusy(false)
+    if (err) { toast.error(err); return }
     toast.success('Removed from the timeline.')
     onSaved()
   }

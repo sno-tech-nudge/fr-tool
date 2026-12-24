@@ -266,10 +266,12 @@ export function ConfirmDialog({
 /* ============================================================
    Toasts
    ============================================================ */
-type Toast = { id: number; message: string; tone: 'info' | 'success' | 'error' }
+type Toast = { id: number; message: string; tone: 'info' | 'success' | 'error'; undo?: () => void }
+/** A success message can offer Undo for the few seconds it is on screen. */
+type ToastOptions = { undo?: () => void }
 type ToastApi = {
   toast: (message: string) => void
-  success: (message: string) => void
+  success: (message: string, options?: ToastOptions) => void
   error: (message: string) => void
 }
 
@@ -279,15 +281,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<Toast[]>([])
   const seq = useRef(0)
 
-  const push = useCallback((message: string, tone: Toast['tone']) => {
+  const push = useCallback((message: string, tone: Toast['tone'], undo?: () => void) => {
     const id = ++seq.current
-    setItems((prev) => [...prev, { id, message, tone }])
-    window.setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== id)), 5000)
+    setItems((prev) => [...prev, { id, message, tone, undo }])
+    // A little longer when there is an Undo to reach.
+    window.setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== id)), undo ? 7000 : 5000)
   }, [])
 
   const api = useMemo<ToastApi>(() => ({
     toast: (m) => push(m, 'info'),
-    success: (m) => push(m, 'success'),
+    success: (m, o) => push(m, 'success', o?.undo),
     error: (m) => push(m, 'error'),
   }), [push])
 
@@ -298,6 +301,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {items.map((t) => (
           <div key={t.id} className={`toast${t.tone === 'info' ? '' : ` toast--${t.tone}`}`}>
             {t.message}
+            {t.undo ? (
+              <button
+                type="button"
+                className="toast__undo"
+                onClick={() => { setItems((prev) => prev.filter((x) => x.id !== t.id)); t.undo?.() }}
+              >
+                Undo
+              </button>
+            ) : null}
           </div>
         ))}
       </div>
