@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { Button, Select, useToast, Toggle } from '../components/ui'
+import { EmptyState, Select, useToast, Toggle } from '../components/ui'
 import { ExportMenu } from '../components/ExportMenu'
 import { LEADERSHIP_WIDGETS, LeadershipDashboard } from '../components/dashboards/LeadershipDashboard'
 import { MONEY_WIDGETS, MoneyDashboard } from '../components/dashboards/MoneyDashboard'
@@ -36,8 +36,9 @@ export type DashboardFilters = {
 }
 
 const TABS = [
-  { key: 'leadership', label: 'Leadership' },
+  { key: 'leadership', label: 'Pipeline' },
   { key: 'money', label: 'Grants & money' },
+  { key: 'engagement', label: 'Engagement' },
 ]
 
 /** Same untyped-search workaround as useUrlFilters — see its own comment. */
@@ -132,6 +133,8 @@ function DashboardsPage() {
   const moneyPrefs = useDashboardPrefs('money')
 
   const isMoney = filters.view === 'money'
+  /** Engagement is still being built: its tab shows a placeholder and no filters. */
+  const isEngagement = filters.view === 'engagement'
   const active: DashboardFilters = {
     fy: filters.fy,
     quarter: filters.quarter,
@@ -146,7 +149,7 @@ function DashboardsPage() {
   // the same filters the page is showing.
   const fyText = parseFyList(filters.fy).join(', ')
   const quarterText = parseFyList(filters.quarter).join(', ')
-  const dashboardName = isMoney ? 'Grants and money' : 'Leadership'
+  const dashboardName = isMoney ? 'Grants and money' : 'Pipeline'
   const ownerText = (() => {
     const id = effectiveOwner(filters.owner, access.employeeId)
     return id ? employees.find((e) => e.id === id)?.name ?? '—' : 'Anyone'
@@ -209,14 +212,16 @@ function DashboardsPage() {
       <div className="page__head">
         <div>
           <h1 className="page__title">Dashboards</h1>
-          <p className="page__sub">
-            {[parseFyList(filters.fy).join(' · ') || 'All years', parseFyList(filters.quarter).join(', ')]
-              .filter(Boolean).join(' · ')}
-          </p>
+          {isEngagement ? null : (
+            <p className="page__sub">
+              {[parseFyList(filters.fy).join(' · ') || 'All years', parseFyList(filters.quarter).join(', ')]
+                .filter(Boolean).join(' · ')}
+            </p>
+          )}
         </div>
       </div>
 
-      <div className="filterpanel">
+      {isEngagement ? null : <div className="filterpanel">
         <MultiPillGroup
           label="FY"
           allLabel="All years"
@@ -256,16 +261,18 @@ function DashboardsPage() {
         ) : null}
 
         <div className="filtergroup">
-          <span className="filtergroup__label">Owner</span>
+          {/* Reset rides on the Owner label line, so it takes no room from Customise and Export. */}
+          <span className="filtergroup__label filtergroup__label--reset">
+            Owner
+            {isMoney && moneyFiltersActive ? (
+              <button type="button" className="filtergroup__reset" onClick={resetMoneyFilters}>Reset</button>
+            ) : null}
+          </span>
           <Select style={{ width: 170 }} value={ownerSelectValue(filters.owner, access.employeeId)} onChange={(e) => setFilter('owner', ownerParam(e.currentTarget.value, access.employeeId))}>
             <option value={ANY_OWNER}>Anyone</option>
             {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </Select>
         </div>
-
-        {isMoney && moneyFiltersActive ? (
-          <Button variant="ghost" size="sm" onClick={resetMoneyFilters}>Reset</Button>
-        ) : null}
 
         {/* Customise, Export, then the HNI switch at the very end: one right-aligned group, centred on the Owner box. */}
         <div className="row filterpanel__actions">
@@ -279,7 +286,7 @@ function DashboardsPage() {
           <Toggle quiet label="Include HNI" checked={filters.hni === 'show'} onChange={(on) => setFilter('hni', on ? 'show' : '')} />
           <ExportMenu onPdf={exportPdf} onExcel={exportExcel} />
         </div>
-      </div>
+      </div>}
 
       <nav className="tabs" aria-label="Dashboards">
         {TABS.map((t) => (
@@ -295,9 +302,11 @@ function DashboardsPage() {
       </nav>
 
       <div data-export-content>
-        {isMoney
-          ? <MoneyDashboard filters={active} exportRef={exportRef} shown={moneyPrefs.shown} />
-          : <LeadershipDashboard filters={active} exportRef={exportRef} shown={leadershipPrefs.shown} />}
+        {isEngagement
+          ? <div className="card"><EmptyState title="Page under construction" /></div>
+          : isMoney
+            ? <MoneyDashboard filters={active} exportRef={exportRef} shown={moneyPrefs.shown} />
+            : <LeadershipDashboard filters={active} exportRef={exportRef} shown={leadershipPrefs.shown} />}
       </div>
     </div>
   )

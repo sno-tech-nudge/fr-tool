@@ -263,6 +263,7 @@ function breakable(name: string) {
 /** Every chart and table on the Grants and money dashboard, for Customise. */
 export const MONEY_WIDGETS = [
   { key: 'kpis', label: 'Headline numbers' },
+  { key: 'top_received', label: 'Top 10 grants by money received' },
   { key: 'collections_q', label: 'Collections by quarter' },
   { key: 'delayed', label: 'Delayed payments' },
   { key: 'movement', label: 'Pipeline movement' },
@@ -515,6 +516,12 @@ export function MoneyDashboard({
     return [...map.values()].sort((a, b) => b.committed - a.committed).slice(0, 10)
   }, [data, groupBy])
 
+  /** The ten grants that have brought in the most money, within the filters. */
+  const topReceived = useMemo(() => (data ? [...data.grants]
+    .filter((g) => Number(g.received_inr ?? 0) > 0)
+    .sort((a, b) => Number(b.received_inr ?? 0) - Number(a.received_inr ?? 0))
+    .slice(0, 10) : []), [data])
+
   const collection = useMemo(
     () => (data ? [...data.grants].sort((a, b) => b.outstanding_inr - a.outstanding_inr) : []),
     [data],
@@ -602,6 +609,54 @@ export function MoneyDashboard({
           </span>
         </div>
       ) : null}
+
+      {shown('top_received') ? <section className="card stack" data-widget="top_received">
+        <div>
+          <div className="tn-micro">Top 10 grants by money received</div>
+          <p className="chartsub">The grants that have brought in the most, within these filters</p>
+        </div>
+        {!data ? <TableSkeleton rows={5} cols={5} /> : topReceived.length === 0 ? (
+          <EmptyState title="No money received yet" body="Grants appear here once their receipts are recorded." />
+        ) : (
+          <div className="tablewrap">
+            <table className="table table--dense">
+              <thead>
+                <tr>
+                  <th style={{ width: '1%' }}>#</th>
+                  <th>Grant</th>
+                  <th style={{ textAlign: 'right' }}>Received</th>
+                  <th style={{ textAlign: 'right' }}>Committed</th>
+                  <th>Collected</th>
+                </tr>
+              </thead>
+              <tbody>
+                {topReceived.map((g, i) => {
+                  const extra = data.extras.get(g.id)
+                  return (
+                    <tr key={g.id}>
+                      <td className="tn-num muted">{i + 1}</td>
+                      <td className="cell-wrap">
+                        <Link to="/grants/$id" params={{ id: g.id }} className="celllink">
+                          {breakable(extra?.name ?? g.org_name ?? 'Grant')}
+                        </Link>
+                        {extra?.name && g.org_name ? <div className="cell-sub">{g.org_name}</div> : null}
+                      </td>
+                      <td className="tn-num" style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 500 }}>{formatMoney(g.received_inr)}</td>
+                      <td className="tn-num muted" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formatMoney(g.total_value_inr)}</td>
+                      <td>
+                        <div className="progress" aria-hidden="true">
+                          <span style={{ width: `${Math.min(100, g.collection_pct)}%` }} />
+                        </div>
+                        <span className="tn-num muted">{Math.round(g.collection_pct)}%</span>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section> : null}
 
       {shown('collections_q') ? <section className="card stack" data-widget="collections_q">
         <div>

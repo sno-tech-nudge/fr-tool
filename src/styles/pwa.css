@@ -684,3 +684,9 @@ html[data-app-shell="pwa"] .rbpicker__stage { grid-template-columns: minmax(0, 1
    Include HNI switch gets a row of its own beneath, so no cell is taller than its row. */
 html[data-app-shell="pwa"] .filterbar > .filterbar__withtoggle { display: contents; }
 html[data-app-shell="pwa"] .filterbar > .filterbar__withtoggle > .toggle { grid-column: 1 / -1; justify-self: start; height: auto; min-height: 0; padding: var(--space-1) 0; }
+
+/* Tinted tables: the pinned first column takes the row and header tints. */
+html[data-app-shell="pwa"] :is(.tablewrap, .homesec__scroll, .tablescroll) .table td:first-child,
+html[data-app-shell="pwa"] .tablewrap .table.fr-pwa-noorder td:nth-child(2) { background: var(--taupe-200); }
+html[data-app-shell="pwa"] :is(.tablewrap, .homesec__scroll, .tablescroll) .table th:first-child,
+html[data-app-shell="pwa"] .tablewrap .table.fr-pwa-noorder th:nth-child(2) { background: var(--taupe-300); }

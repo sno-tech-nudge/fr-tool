@@ -332,10 +332,9 @@ function GrantsList({ views }: { views: React.ReactNode }) {
               <thead>
                 <tr>
                   <SortTh label="Deal" col="deal" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
-                  <SortTh label="Agreement" col="agreement_number" width="120px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
                   <SortTh label="Committed" col="total_value_inr" width="120px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
                   <th style={{ width: '160px' }}>Received</th>
-                  <SortTh label="Term" col="start_date" width="186px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
+                  <SortTh label="Term" col="start_date" width="130px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
                   <SortTh label="Status" col="status" width="104px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
                   <th style={{ width: '104px' }} aria-sort={HEALTH_SORTS[filters.sort] ? 'other' : 'none'}>
                     {/* Green first, then amber first, then red first, then the usual order. */}
@@ -372,7 +371,6 @@ function GrantsList({ views }: { views: React.ReactNode }) {
                         {g.is_fcra ? <> <Badge tone="fcra">FCRA</Badge></> : null}
                         {g.is_confidential ? <> <Badge tone="outline">Confidential</Badge></> : null}
                       </td>
-                      <td className="muted">{g.agreement_number ?? '—'}</td>
                       <td className="tn-num">{formatMoney(g.total_value_inr)}</td>
                       <td>
                         <div className="progress" aria-hidden="true">
@@ -382,8 +380,10 @@ function GrantsList({ views }: { views: React.ReactNode }) {
                           {formatMoney(got)} · {Math.round(pct)}%
                         </span>
                       </td>
-                      <td className="tn-num muted" style={{ whiteSpace: 'nowrap' }}>
-                        {formatDate(g.start_date)} – {formatDate(g.end_date)}
+                      {/* Each date stays whole; on a narrow screen the range breaks after the dash. */}
+                      <td className="tn-num muted">
+                        <span style={{ whiteSpace: 'nowrap' }}>{formatDate(g.start_date)} –</span>{' '}
+                        <span style={{ whiteSpace: 'nowrap' }}>{formatDate(g.end_date)}</span>
                       </td>
                       <td>
                         <Badge tone={grantStatusTone(g.status)}>

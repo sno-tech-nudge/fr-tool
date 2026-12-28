@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { supabase } from '../../lib/supabase'
-import { Button, EmptyState, TableSkeleton } from '../ui'
+import { Button, EmptyState, Skeleton, TableSkeleton } from '../ui'
 import { ChartCard, Donut, GroupedVBar, HBar, Kpi, type Datum } from '../charts'
 import type { DashboardFilters } from '../../routes/_app.dashboards'
 import { CAPITAL_CATEGORIES, labelOf } from '../../lib/enums'
@@ -153,6 +153,7 @@ function toData(rows: Agg[] | null, fallback = '—'): Datum[] {
 
 /** Every chart and table on the Leadership dashboard, for Customise. */
 export const LEADERSHIP_WIDGETS = [
+  { key: 'pipebar', label: 'Pipeline bar' },
   { key: 'kpis', label: 'Headline numbers' },
   { key: 'stage', label: 'Open pipeline by stage' },
   { key: 'category', label: 'Open pipeline by capital category' },
@@ -366,6 +367,8 @@ export function LeadershipDashboard({
 
   return (
     <div className="stack">
+      {shown('pipebar') ? <PipelineBar data={data} /> : null}
+
       {shown('kpis') ? <div className="kpirow kpirow--compact" data-widget="kpis">
         <Kpi
           compact
@@ -532,5 +535,48 @@ export function LeadershipDashboard({
         )}
       </section> : null}
     </div>
+  )
+}
+
+/**
+ * Closed won and weighted pipeline in one strip, with a bar showing each as a
+ * share of everything in play: won plus the open pipeline.
+ */
+function PipelineBar({ data }: { data: Data | null }) {
+  if (!data) {
+    return <section className="pipebar" data-widget="pipebar"><Skeleton height={96} /></section>
+  }
+  const won = data.wonValue
+  const weighted = data.weighted
+  const base = won + data.openValue
+  const pct = (v: number) => (base > 0 ? Math.max(0, Math.min(100, (v / base) * 100)) : 0)
+  const wonPct = pct(won)
+  const weightedPct = Math.min(100 - wonPct, pct(weighted))
+  const restPct = Math.max(0, 100 - wonPct - weightedPct)
+  const round = (n: number) => `${Math.round(n)}%`
+  return (
+    <section className="pipebar" data-widget="pipebar">
+      <div className="pipebar__figures">
+        <div>
+          <div className="pipebar__label">Closed won</div>
+          <div className="pipebar__value tn-num">{formatMoney(won)}</div>
+        </div>
+        <div>
+          <div className="pipebar__label">Weighted pipeline</div>
+          <div className="pipebar__value tn-num">{formatMoney(weighted)}</div>
+        </div>
+      </div>
+      <div className="pipebar__track" role="img"
+        aria-label={`Closed won ${round(wonPct)}, weighted pipeline ${round(weightedPct)}, rest of the open pipeline ${round(restPct)}`}>
+        <span className="pipebar__won" style={{ width: `${wonPct}%` }} />
+        <span className="pipebar__weighted" style={{ width: `${weightedPct}%` }} />
+        <span className="pipebar__rest tn-num">{restPct >= 8 ? round(restPct) : null}</span>
+      </div>
+      <div className="pipebar__legend">
+        <span><i className="pipebar__dot pipebar__dot--won" /> Closed won {round(wonPct)}</span>
+        <span><i className="pipebar__dot pipebar__dot--weighted" /> Weighted pipeline {round(weightedPct)}</span>
+        <span><i className="pipebar__dot" /> Rest of open pipeline {round(restPct)}</span>
+      </div>
+    </section>
   )
 }
