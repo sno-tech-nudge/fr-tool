@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { BoardSortMenu, type BoardSort } from '../components/opportunities/BoardSortMenu'
 import { BoxChecks, QuarterChecks } from '../components/QuarterChecks'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { ArrowDown, ArrowUp, ArrowRightLeft, NotebookPen, Plus, Trash2, UserPlus } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowRightLeft, CircleCheck, NotebookPen, Plus, Trash2, UserPlus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
   Badge, Button, ConfirmDialog, EmptyState, Pagination, SearchInput, Select, Skeleton, TableSkeleton, Toggle, useToast,
@@ -11,6 +11,7 @@ import { RowMenu, type RowMenuItem } from '../components/RowMenu'
 import { NoteRow, noteParts } from '../components/NoteRow'
 import { useFrTeam } from '../hooks/useFrTeam'
 import { StageBadge } from '../components/StageBadge'
+import { STATUS_OPTIONS, setGrantStatus, statusLabel } from '../lib/grantStatus'
 import { OpportunityForm } from '../components/opportunities/OpportunityForm'
 import { GrantWizard } from '../components/grants/GrantWizard'
 import { KanbanBoard, dealValue, type BoardCard } from '../components/opportunities/KanbanBoard'
@@ -113,6 +114,8 @@ function OpportunitiesPage() {
   // List view ⋮ menu: what this person may change on each deal (asked as the menu opens),
   // the row whose note box is open, and the deal waiting on the delete confirmation.
   const [canEditDeal, setCanEditDeal] = useState<Record<string, boolean>>({})
+  /** Won deals' grants, found as the menu opens: null when the deal has none. */
+  const [dealGrant, setDealGrant] = useState<Record<string, { id: string; status: string; canEdit: boolean } | null>>({})
   const [noteFor, setNoteFor] = useState<string | null>(null)
   const [deletingDeal, setDeletingDeal] = useState<BoardCard | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -377,12 +380,36 @@ function OpportunitiesPage() {
 
   /* ---- list view ⋮ menu ---- */
 
-  function checkDealRights(id: string) {
-    if (id in canEditDeal) return
-    void supabase.rpc('fr_can_edit_deal', { p_opp: id }).then(({ data, error: err }) => {
-      // If the check itself fails, show everything; the database still refuses what isn't allowed.
-      setCanEditDeal((m) => ({ ...m, [id]: err ? true : data === true }))
-    })
+  function checkDealRights(o: BoardCard) {
+    if (!(o.id in canEditDeal)) {
+      void supabase.rpc('fr_can_edit_deal', { p_opp: o.id }).then(({ data, error: err }) => {
+        // If the check itself fails, show everything; the database still refuses what isn't allowed.
+        setCanEditDeal((m) => ({ ...m, [o.id]: err ? true : data === true }))
+      })
+    }
+    // A won deal's grant, and whether this person may change its status.
+    if (stageOf(o.stage_id)?.terminal_type === 'won' && !(o.id in dealGrant)) {
+      void (async () => {
+        const { data: g } = await supabase.from('fr_grants').select('id, status')
+          .eq('opportunity_id', o.id).is('deleted_at', null).limit(1).maybeSingle()
+        if (!g) { setDealGrant((m) => ({ ...m, [o.id]: null })); return }
+        const grant = g as { id: string; status: string }
+        const { data: can, error: err } = await supabase.rpc('fr_can_edit_grant', { p_grant: grant.id })
+        setDealGrant((m) => ({ ...m, [o.id]: { ...grant, canEdit: err ? true : can === true } }))
+      })()
+    }
+  }
+
+  /** A won deal's grant status, changed from the ⋮ menu; Undo puts the old one back. */
+  async function changeGrantStatus(dealId: string, next: string, undoing = false) {
+    const g = dealGrant[dealId]
+    if (!g) return
+    const before = g.status
+    const res = await setGrantStatus(g.id, next, access.employeeId)
+    if ('error' in res) { toast.error(res.error); return }
+    setDealGrant((m) => ({ ...m, [dealId]: { ...g, status: res.status } }))
+    if (undoing) { toast.success('Grant status put back.'); return }
+    toast.success(`Grant marked ${statusLabel(res.status)}.`, { undo: () => void changeGrantStatus(dealId, before, true) })
   }
 
   async function addDealNote(o: BoardCard, text: string): Promise<boolean> {
@@ -432,9 +459,16 @@ function OpportunitiesPage() {
 
   function dealMenu(o: BoardCard): RowMenuItem[] {
     const note: RowMenuItem = { label: 'Add note', icon: <NotebookPen size={15} />, onSelect: () => setNoteFor(o.id) }
+    // A won deal with a grant: its grant's status, for whoever may change the grant.
+    const g = dealGrant[o.id]
+    const grantStatus: RowMenuItem[] = g && g.canEdit ? [{
+      label: 'Grant status', icon: <CircleCheck size={15} />,
+      picker: { placeholder: 'Search statuses', current: g.status, options: STATUS_OPTIONS, onPick: (p) => void changeGrantStatus(o.id, p.value) },
+    }] : []
     // Only the deal's owners (and the manager) change it; everyone else can still add a note.
-    if (canEditDeal[o.id] === false) return [note]
+    if (canEditDeal[o.id] === false) return [note, ...grantStatus]
     return [
+      ...grantStatus,
       {
         label: 'Move stage', icon: <ArrowRightLeft size={15} />,
         picker: {
@@ -644,7 +678,7 @@ function OpportunitiesPage() {
                     <td className="tn-num muted">{formatDate(o.expected_close_date)}</td>
                     <td className="muted">{o.owner_name || ownerName(o.owner_user_id)}</td>
                     <td className="col-rowmenu" data-write onClick={(e) => e.stopPropagation()}>
-                      <RowMenu name={o.name} items={dealMenu(o)} onOpen={() => checkDealRights(o.id)} />
+                      <RowMenu name={o.name} items={dealMenu(o)} onOpen={() => checkDealRights(o)} />
                     </td>
                   </tr>
                   {noteFor === o.id ? (

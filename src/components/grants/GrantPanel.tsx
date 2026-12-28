@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import { Badge, Button, DetailList, EmptyState, RagBadge, Skeleton } from '../ui'
+import { Badge, Button, DetailList, EmptyState, RagBadge, Select, Skeleton, useToast } from '../ui'
+import { useAccess } from '../../lib/accessContext'
+import { STATUS_OPTIONS, setGrantStatus, statusLabel } from '../../lib/grantStatus'
 import { DeleteRecord } from '../DeleteRecord'
 import { ContractSummaryCard } from './ContractSummaryCard'
 import { AgreementCell } from './AgreementCell'
@@ -42,6 +44,19 @@ export function GrantPanel({ grantId, section, onDeleted }: {
   const { employees } = useEmployees()
   const { accounts } = useBankAccounts()
   const canEdit = useCanEdit('grant', grantId)
+  const toast = useToast()
+  const access = useAccess()
+
+  /** Status changed straight from the page; Undo puts the old one back. */
+  async function changeStatus(next: string, undoing = false) {
+    if (!grant) return
+    const before = grant.status
+    const res = await setGrantStatus(grant.id, next, access.employeeId)
+    if ('error' in res) { toast.error(res.error); return }
+    setGrant((g) => (g ? { ...g, status: res.status } : g))
+    if (undoing) { toast.success('Status put back.'); return }
+    toast.success(`Grant marked ${statusLabel(res.status)}.`, { undo: () => void changeStatus(before, true) })
+  }
   const [grant, setGrant] = useState<Grant | null>(null)
   const [money, setMoney] = useState<Money | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -149,8 +164,14 @@ export function GrantPanel({ grantId, section, onDeleted }: {
             />
           </div>
           <ContractSummaryCard grant={grant} onSaved={setGrant} />
-          {/* The grant's owners, the manager and super admins can delete it. */}
-          <div className="row" style={{ justifyContent: 'flex-start' }} data-edit>
+          {/* The grant's owners, the deal's owners and collaborators, managers and super admins
+              can change its status or delete it. */}
+          <div className="row" style={{ justifyContent: 'flex-start', alignItems: 'flex-end', gap: 'var(--space-3)' }} data-edit>
+            <div style={{ width: 180 }}>
+              <Select label="Status" className="select--action" value={grant.status} onChange={(e) => void changeStatus(e.currentTarget.value)}>
+                {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </Select>
+            </div>
             <DeleteRecord table="fr_grants" id={grant.id} label="Delete grant" onDeleted={onDeleted} />
           </div>
         </div>

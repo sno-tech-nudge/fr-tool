@@ -27,9 +27,11 @@ export type RowMenuItem = {
  * page (the table's scroll box would clip it) and closes on a click
  * elsewhere, Escape or scrolling the page.
  */
-export function RowMenu({ name, items, onOpen }: {
+export function RowMenu({ name, items, onOpen, emptyNote = "Nothing you can change here" }: {
   name: string
   items: RowMenuItem[]
+  /** Shown when there is nothing this person may do to the row. */
+  emptyNote?: string
   /** Called as the menu opens, e.g. to check what this person may do to the row. */
   onOpen?: () => void
 }) {
@@ -135,6 +137,8 @@ export function RowMenu({ name, items, onOpen }: {
                 })}
               </div>
             </>
+          ) : items.length === 0 ? (
+            <div className="rowmenu__empty">{emptyNote}</div>
           ) : items.map((item, i) => (
             <button
               key={item.label}

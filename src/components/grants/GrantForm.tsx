@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DeleteRecord } from '../DeleteRecord'
 import { supabase } from '../../lib/supabase'
 import { Button, Checkbox, Drawer, Input, Select, useToast } from '../ui'
-import { CAPITAL_CATEGORIES, GRANT_STATUSES } from '../../lib/enums'
+import { CAPITAL_CATEGORIES } from '../../lib/enums'
 import { latestRateToInr } from '../../lib/fx'
 import { useAccess } from '../../lib/accessContext'
 import { useEmployees } from '../../hooks/useEmployees'
@@ -168,7 +168,6 @@ export function GrantForm({
         signed_date: draft.signed_date,
         start_date: draft.start_date,
         end_date: draft.end_date,
-        status: draft.status,
         // A team member's name puts the grant with them; any other name has
         // no account (the database trigger does that).
         owner_name: ownerName,
@@ -289,14 +288,6 @@ export function GrantForm({
             />
           </div>
         </div>
-
-        <Select
-          label="Status"
-          value={draft.status}
-          onChange={(e) => set('status', e.currentTarget.value)}
-        >
-          {GRANT_STATUSES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </Select>
 
         <SearchSelect
           label="Owner"

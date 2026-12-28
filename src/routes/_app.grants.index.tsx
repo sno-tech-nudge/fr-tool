@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { PickWonDeal } from '../components/grants/PickWonDeal'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
+import { CircleCheck, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
-  Badge, Button, EmptyState, Pagination, RagBadge, SearchInput, Select, Skeleton, TableSkeleton, Toggle,
+  Badge, Button, EmptyState, Pagination, RagBadge, SearchInput, Select, Skeleton, TableSkeleton, Toggle, useToast,
 } from '../components/ui'
 import { GrantWizard, type WonOpportunity } from '../components/grants/GrantWizard'
 import { ReceiptsRegister } from '../components/grants/ReceiptsRegister'
@@ -13,6 +13,8 @@ import {
 } from '../lib/enums'
 import { formatDate, formatMoney } from '../lib/format'
 import { collectionPct, computeHealth } from '../lib/grants'
+import { RowMenu, type RowMenuItem } from '../components/RowMenu'
+import { STATUS_OPTIONS, setGrantStatus, statusLabel } from '../lib/grantStatus'
 import { fiscalYearOptions, fiscalYearRange } from '../lib/fy'
 import { useAccess } from '../lib/accessContext'
 import { ANY_OWNER, effectiveOwner, ownerParam, ownerSelectValue } from '../lib/ownerFilter'
@@ -134,9 +136,12 @@ function GrantsList({ views }: { views: React.ReactNode }) {
   const navigate = useNavigate()
   const { employees } = useEmployees()
   const access = useAccess()
+  const toast = useToast()
   const { filters, setFilter } = useUrlFilters(DEFAULTS)
 
   const [rows, setRows] = useState<GrantRow[] | null>(null)
+  // ⋮ menu: who may change each grant (asked as the menu opens).
+  const [canEditGrant, setCanEditGrant] = useState<Record<string, boolean>>({})
   const [total, setTotal] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
@@ -236,6 +241,31 @@ function GrantsList({ views }: { views: React.ReactNode }) {
   ])
 
   useEffect(() => { if (hniReady) void load() }, [load, hniReady])
+
+  function checkGrantRights(id: string) {
+    if (id in canEditGrant) return
+    void supabase.rpc('fr_can_edit_grant', { p_grant: id }).then(({ data, error: err }) => {
+      // If the check itself fails, show the option; the database still refuses what isn't allowed.
+      setCanEditGrant((m) => ({ ...m, [id]: err ? true : data === true }))
+    })
+  }
+
+  /** Status changed from the ⋮ menu; Undo puts the old one back. */
+  async function changeStatus(g: GrantRow, next: string, undoing = false) {
+    const res = await setGrantStatus(g.id, next, access.employeeId)
+    if ('error' in res) { toast.error(res.error); return }
+    setRows((list) => (list ?? []).map((r) => (r.id === g.id ? { ...r, status: res.status } : r)))
+    if (undoing) { toast.success('Status put back.'); return }
+    toast.success(`Grant marked ${statusLabel(res.status)}.`, { undo: () => void changeStatus(g, g.status, true) })
+  }
+
+  function grantMenu(g: GrantRow): RowMenuItem[] {
+    if (canEditGrant[g.id] === false) return []
+    return [{
+      label: 'Change status', icon: <CircleCheck size={15} />,
+      picker: { placeholder: 'Search statuses', current: g.status, options: STATUS_OPTIONS, onPick: (p) => void changeStatus(g, p.value) },
+    }]
+  }
 
   const ownerName = (g: GrantRow) => g.owner_name || employees.find((e) => e.id === g.owner_user_id)?.name || '—'
 
@@ -344,6 +374,7 @@ function GrantsList({ views }: { views: React.ReactNode }) {
                     </button>
                   </th>
                   <SortTh label="Owner" col="owner_name" width="140px" sort={filters.sort} onSort={(v) => setFilter('sort', v)} />
+                  <th className="col-rowmenu" aria-label="Actions" data-write />
                 </tr>
               </thead>
               <tbody>
@@ -392,6 +423,10 @@ function GrantsList({ views }: { views: React.ReactNode }) {
                       </td>
                       <td><RagBadge value={healthOf(g)} /></td>
                       <td className="muted">{ownerName(g)}</td>
+                      <td className="col-rowmenu" data-write onClick={(e) => e.stopPropagation()}>
+                        <RowMenu name={g.deal?.name ?? 'grant'} items={grantMenu(g)} onOpen={() => checkGrantRights(g.id)}
+                          emptyNote="Only this grant's owners, collaborators and managers can change it" />
+                      </td>
                     </tr>
                   )
                 })}
