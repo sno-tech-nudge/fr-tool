@@ -205,6 +205,7 @@ function OpportunityDetail() {
             <div style={{ minWidth: 190 }}>
               <Select
                 label="Stage"
+                className="select--action"
                 value={opp.stage_id}
                 onChange={(e) => requestStage(e.currentTarget.value)}
                 disabled={moving || canEdit === false}

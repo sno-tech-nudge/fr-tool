@@ -204,6 +204,7 @@ export function People() {
                     <td className="muted">{p.email}</td>
                     <td>
                       <Select
+                        className="select--action"
                         value={p.erp_role}
                         aria-label={`Role for ${p.name}`}
                         disabled={!superAdmin || isMe || savingId === p.id}
@@ -215,6 +216,7 @@ export function People() {
                     <td>
                       {p.erp_role === 'member' ? (
                         <Select
+                          className="select--action"
                           value={teamRole}
                           aria-label={`Team role for ${p.name}`}
                           disabled={!access.isManager || savingId === p.id}

@@ -263,7 +263,7 @@ export function ReportBuilder({ id }: { id: string }) {
           <button type="button" className="rb__zoombtn" aria-label="Zoom in" title="Zoom in" disabled={zoomStep === ZOOMS.length - 1}
             onClick={() => setZoomStep((z) => Math.min(ZOOMS.length - 1, z + 1))}><ZoomIn size={16} /></button>
         </div>
-        <Select aria-label="Page size" value={report.format}
+        <Select aria-label="Page size" className="select--action" value={report.format}
           onChange={(e) => void saveReport({ format: e.currentTarget.value as Report['format'] })}>
           <option value="slides">Slides (16:9)</option>
           <option value="document">Document (A4)</option>

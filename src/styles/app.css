@@ -2522,3 +2522,7 @@ html[data-app-shell="pwa"] .pipebar__figures { grid-template-columns: 1fr; gap: 
 /* Every search box filters something, so all take the filter tint (home news, Explorer, …);
    so does the Delayed payments range picker on Grants & money. */
 .searchbox, [data-widget="delayed"] .select { background-color: var(--taupe-200); }
+
+/* Dropdowns that change something straight on the page (a deal's Stage, a report's
+   Page size, roles on People) take the filter tint too. Form fields stay white. */
+.select.select--action { background-color: var(--taupe-200); }
